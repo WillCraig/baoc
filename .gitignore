@@ -1,0 +1,24 @@
+# Session / secrets — never commit
+.adventofcode.session
+*.session
+.env
+
+# Cached puzzle data (fetch once, never hammer adventofcode.com)
+inputs/
+cache/
+
+# Build artifacts (Blood toolchain TBD — cover the common shapes)
+target/
+build/
+dist/
+*.o
+*.a
+*.dylib
+*.so
+*.exe
+*.dll
+*.pyc
+__pycache__/
+
+# OS noise
+.DS_Store
