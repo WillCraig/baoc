@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/wordmark.svg" alt="baoc — a blood drop with a gold star next to the baoc wordmark" width="440">
+  <img src="assets/wordmark.svg" alt="baoc — a blood drop with a terminal prompt glyph next to the baoc wordmark" width="440">
 </p>
 
 <h1 align="center">baoc</h1>

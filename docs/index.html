@@ -219,6 +219,9 @@
     padding: 1.5rem 1.6rem;
   }
   .status-box p:last-child { margin-bottom: 0; }
+  /* Gold stays on near-black only — links on this red-tinted panel are off-white. */
+  .status-box a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+  .status-box a:hover { color: var(--text); text-decoration-thickness: 2px; }
   .status-box .blocked {
     font-family: var(--mono);
     font-weight: 700;
@@ -319,7 +322,7 @@
 
   <div class="hero">
     <div class="wrap">
-      <img class="logo" src="logo.svg" alt="baoc logo: a blood drop with a gold star in its center" width="118" height="118">
+      <img class="logo" src="logo.svg" alt="baoc logo: a blood drop with a terminal prompt glyph in its center" width="118" height="118">
       <h1>baoc</h1>
       <p class="tagline">The Advent of Code CLI, reimplemented clean-room in <span class="accent">Blood</span>.</p>
       <p><span class="status-pill">Status: BLOCKED on the Blood compiler/stdlib release</span></p>
