@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="baoc-logo-title baoc-logo-desc">
+  <title id="baoc-logo-title">baoc logo</title>
+  <desc id="baoc-logo-desc">A blood drop filled with a red gradient from #E03131 to #8B0000, with a gold star (#FFD43B) in its center.</desc>
+  <defs>
+    <linearGradient id="baoc-blood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E03131"/>
+      <stop offset="100%" stop-color="#8B0000"/>
+    </linearGradient>
+  </defs>
+  <path d="M128 10 C100 58 42 116 42 166 A86 86 0 0 0 214 166 C214 116 156 58 128 10 Z" fill="url(#baoc-blood)"/>
+  <ellipse cx="92" cy="134" rx="12" ry="25" fill="#FFFFFF" opacity="0.16" transform="rotate(-18 92 134)"/>
+  <polygon points="128,130 136.8,153.9 162.2,154.9 142.3,170.6 149.2,195.1 128,181 106.8,195.1 113.7,170.6 93.8,154.9 119.2,153.9" fill="#FFD43B"/>
+</svg>

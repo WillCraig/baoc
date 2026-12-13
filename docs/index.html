@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>baoc — Advent of Code CLI in Blood</title>
+<meta name="description" content="baoc is a clean-room reimplementation of the Advent of Code CLI (aoc-cli) in Blood: read puzzles, download input, submit answers, and show your calendar from the terminal.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #0F0F12;
+    --panel: #15151B;
+    --panel-2: #1A1A21;
+    --border: #2A2A33;
+    --red: #E03131;
+    --deep-red: #8B0000;
+    --gold: #FFD43B;
+    --text: #F5F0E8;
+    --muted: #9A94A6;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 17px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: var(--gold); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  a:focus-visible, button:focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+
+  code, .mono { font-family: var(--mono); }
+
+  .wrap {
+    width: min(100% - 2.5rem, 64rem);
+    margin-inline: auto;
+  }
+
+  /* Header */
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+  }
+  .site-header .wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    padding-block: 0.8rem;
+  }
+  .site-header img { width: 34px; height: 34px; display: block; }
+  .brand {
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 1.3rem;
+    letter-spacing: -0.02em;
+    color: var(--text);
+  }
+  .brand:hover { text-decoration: none; }
+  .site-header nav {
+    margin-left: auto;
+    display: flex;
+    gap: 1.4rem;
+    font-size: 0.95rem;
+  }
+  .site-header nav a { color: var(--muted); }
+  .site-header nav a:hover { color: var(--text); text-decoration: none; }
+  .site-header nav a.github { color: var(--text); font-family: var(--mono); }
+
+  /* Hero */
+  .hero {
+    text-align: center;
+    padding-block: 4.5rem 3.5rem;
+    background:
+      radial-gradient(36rem 20rem at 50% -6rem, rgba(224, 49, 49, 0.22), transparent 70%),
+      var(--bg);
+  }
+  .hero img.logo {
+    width: 118px;
+    height: 118px;
+    display: block;
+    margin-inline: auto;
+  }
+  .hero h1 {
+    font-family: var(--mono);
+    font-size: clamp(3rem, 9vw, 4.75rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+    margin: 1.1rem 0 0.6rem;
+  }
+  .tagline {
+    font-size: clamp(1.15rem, 2.6vw, 1.45rem);
+    color: var(--text);
+    margin: 0 auto;
+    max-width: 38rem;
+  }
+  .tagline .accent { color: var(--red); font-weight: 600; }
+  .status-pill {
+    display: inline-block;
+    margin-top: 1.4rem;
+    padding: 0.45rem 1rem;
+    border: 1px solid rgba(255, 212, 59, 0.45);
+    border-radius: 999px;
+    background: rgba(255, 212, 59, 0.08);
+    color: var(--gold);
+    font-family: var(--mono);
+    font-size: 0.88rem;
+  }
+
+  /* Terminal */
+  .terminal {
+    max-width: 36rem;
+    margin: 2.4rem auto 0;
+    text-align: left;
+    background: #0B0B0E;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  }
+  .terminal-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.65rem 1rem;
+    background: var(--panel-2);
+    border-bottom: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+  .dot.red { background: var(--red); }
+  .dot.gold { background: var(--gold); }
+  .dot.gray { background: #4A4658; }
+  .terminal-bar .title { margin-left: 0.5rem; }
+  .terminal pre {
+    margin: 0;
+    padding: 1.15rem 1.25rem 1.3rem;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: clamp(0.85rem, 3.4vw, 1rem);
+    line-height: 1.9;
+    color: var(--text);
+  }
+  .prompt { color: var(--red); font-weight: 700; }
+  .terminal .comment { color: var(--muted); }
+
+  .hero-note {
+    color: var(--muted);
+    margin: 1.6rem auto 0;
+    max-width: 34rem;
+    font-size: 0.98rem;
+  }
+
+  /* Sections */
+  section { padding-block: 2.6rem; }
+  section + section { border-top: 1px solid var(--border); }
+  h2 {
+    font-family: var(--mono);
+    font-size: clamp(1.5rem, 4vw, 2rem);
+    letter-spacing: -0.02em;
+    margin: 0 0 1rem;
+  }
+  h2 .star { color: var(--gold); }
+  p { margin: 0 0 1rem; }
+  .muted { color: var(--muted); }
+  .lede { font-size: 1.12rem; max-width: 44rem; }
+
+  /* Command cards */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 1rem;
+    margin-top: 1.4rem;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 1.25rem 1.3rem 1.35rem;
+  }
+  .card:hover { border-color: rgba(224, 49, 49, 0.55); }
+  .card .cmd {
+    font-family: var(--mono);
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--text);
+    margin: 0 0 0.55rem;
+    overflow-wrap: anywhere;
+  }
+  .card .cmd .prompt { color: var(--red); }
+  .card .cmd .star { color: var(--gold); font-size: 0.85em; }
+  .card p { color: var(--muted); font-size: 0.96rem; margin: 0; }
+
+  /* Status */
+  .status-box {
+    background: linear-gradient(180deg, rgba(224, 49, 49, 0.14), rgba(139, 0, 0, 0.10));
+    border: 1px solid rgba(224, 49, 49, 0.45);
+    border-radius: 14px;
+    padding: 1.5rem 1.6rem;
+  }
+  .status-box p:last-child { margin-bottom: 0; }
+  .status-box .blocked {
+    font-family: var(--mono);
+    font-weight: 700;
+    color: #FF6B6B;
+    letter-spacing: 0.04em;
+  }
+
+  /* Roadmap */
+  .roadmap { list-style: none; margin: 1.4rem 0 0; padding: 0; }
+  .roadmap li {
+    display: flex;
+    gap: 1rem;
+    padding: 0.95rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .roadmap li:last-child { border-bottom: none; }
+  .phase {
+    font-family: var(--mono);
+    font-weight: 700;
+    color: var(--gold);
+    white-space: nowrap;
+    padding-top: 0.1rem;
+  }
+  .roadmap .phase-name { color: var(--text); font-weight: 600; }
+  .roadmap .phase-desc { color: var(--muted); display: block; font-size: 0.95rem; }
+  .roadmap li.current .phase-name::after {
+    content: " — current";
+    color: var(--red);
+    font-family: var(--mono);
+    font-size: 0.85rem;
+    font-weight: 700;
+  }
+
+  /* Etiquette */
+  .etiquette { list-style: none; margin: 1.2rem 0 0; padding: 0; }
+  .etiquette li { padding-left: 1.6rem; position: relative; margin-bottom: 0.7rem; }
+  .etiquette li::before {
+    content: "★";
+    color: var(--gold);
+    position: absolute;
+    left: 0;
+    top: 0.05rem;
+    font-size: 0.85rem;
+  }
+
+  /* Footer */
+  footer {
+    border-top: 1px solid var(--border);
+    padding-block: 2.2rem 2.6rem;
+    color: var(--muted);
+    font-size: 0.94rem;
+  }
+  footer .wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem 2rem;
+    align-items: center;
+  }
+  footer img { width: 28px; height: 28px; }
+  footer .foot-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-family: var(--mono);
+    font-weight: 700;
+    color: var(--text);
+  }
+  footer nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: 0.4rem 1.4rem; }
+  footer nav a { color: var(--muted); }
+  footer nav a:hover { color: var(--text); }
+
+  @media (max-width: 34rem) {
+    .site-header nav a:not(.github) { display: none; }
+    .roadmap li { flex-direction: column; gap: 0.15rem; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+  }
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <img src="logo.svg" alt="" aria-hidden="true" width="34" height="34">
+    <a class="brand" href="#top">baoc</a>
+    <nav aria-label="Page sections">
+      <a href="#commands">Commands</a>
+      <a href="#status">Status</a>
+      <a href="#roadmap">Roadmap</a>
+      <a class="github" href="https://github.com/WillCraig/baoc">github ↗</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+  <div class="hero">
+    <div class="wrap">
+      <img class="logo" src="logo.svg" alt="baoc logo: a blood drop with a gold star in its center" width="118" height="118">
+      <h1>baoc</h1>
+      <p class="tagline">The Advent of Code CLI, reimplemented clean-room in <span class="accent">Blood</span>.</p>
+      <p><span class="status-pill">Status: BLOCKED on the Blood compiler/stdlib release</span></p>
+
+      <div class="terminal" role="img" aria-label="Terminal example: baoc download --day 1, baoc read --day 1, baoc calendar --year 2026">
+        <div class="terminal-bar" aria-hidden="true">
+          <span class="dot red"></span><span class="dot gold"></span><span class="dot gray"></span>
+          <span class="title">terminal — baoc</span>
+        </div>
+        <pre aria-hidden="true"><code><span class="prompt">$</span> baoc download --day 1
+<span class="prompt">$</span> baoc read --day 1
+<span class="prompt">$</span> baoc calendar --year 2026</code></pre>
+      </div>
+
+      <p class="hero-note">Read the puzzle, download the input once, submit from the terminal. Fetch once, cache locally, solve offline.</p>
+    </div>
+  </div>
+
+  <section id="what">
+    <div class="wrap">
+      <h2><span class="star" aria-hidden="true">★</span> What it is</h2>
+      <p class="lede"><code>baoc</code> is a clean-room reimplementation, in the <a href="https://github.com/anomalyco/blood">Blood</a> programming language, of <a href="https://github.com/scarvalhojr/aoc-cli"><code>scarvalhojr/aoc-cli</code></a> — the Rust <code>aoc</code> tool that reads puzzle descriptions, downloads puzzle input, submits answers, and shows your Advent calendar and stars from the terminal.</p>
+      <p class="muted">“Clean-room” means it is implemented from <code>aoc-cli</code>&rsquo;s documented and observed behavior and its README — not copied from its Rust source. The name follows the Blood tools pattern (<code>bgrep</code>, <code>bfd</code>, <code>bdu</code>, <code>bjq</code>, <code>bawk</code>): <strong>b</strong>lood <strong>a</strong>dvent <strong>o</strong>f <strong>c</strong>ode.</p>
+    </div>
+  </section>
+
+  <section id="commands">
+    <div class="wrap">
+      <h2><span class="star" aria-hidden="true">★</span> Command surface</h2>
+      <p class="muted">Mirroring <code>aoc-cli</code>, with <code>--year</code> / <code>--day</code> options, puzzle input caching, and session auth via <code>~/.adventofcode.session</code> or the <code>ADVENT_OF_CODE_SESSION</code> environment variable.</p>
+
+      <div class="cards">
+        <article class="card">
+          <p class="cmd"><span class="prompt">$</span> baoc read <span class="star" aria-hidden="true">★</span></p>
+          <p>Print the puzzle description for a day/year to the terminal. Fetches the puzzle page at most once; cached thereafter.</p>
+        </article>
+
+        <article class="card">
+          <p class="cmd"><span class="prompt">$</span> baoc download <span class="star" aria-hidden="true">★</span></p>
+          <p>Download the puzzle input for a day/year into the local cache. Already cached? It reuses the cache instead of re-requesting.</p>
+        </article>
+
+        <article class="card">
+          <p class="cmd"><span class="prompt">$</span> baoc submit <span class="star" aria-hidden="true">★</span></p>
+          <p>Submit an answer for a day/year/part and print Advent of Code&rsquo;s verdict. Requires session auth; single, human-initiated submissions only.</p>
+        </article>
+
+        <article class="card">
+          <p class="cmd"><span class="prompt">$</span> baoc calendar <span class="star" aria-hidden="true">★</span></p>
+          <p>Show the Advent calendar for a year: days completed and stars earned. Read-only — no solving, no submitting.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="status">
+    <div class="wrap">
+      <h2><span class="star" aria-hidden="true">★</span> Status</h2>
+      <div class="status-box">
+        <p><span class="blocked">BLOCKED</span> — the Blood compiler and standard library source have not been released yet. <a href="https://github.com/anomalyco/blood"><code>anomalyco/blood</code></a> is a public placeholder as of Dec 12, 2026; source is expected the week of <strong>Dec 14, 2026</strong>.</p>
+        <p class="muted">No implementation until the real syntax, stdlib, and docs land — deliberately no source files with invented Blood syntax. Tracked in <a href="https://github.com/WillCraig/baoc/issues/1">issue #1</a>. This repo currently contains only the planning documents (<code>SPEC.md</code>, <code>docs/ROADMAP.md</code>).</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="roadmap">
+    <div class="wrap">
+      <h2><span class="star" aria-hidden="true">★</span> Roadmap</h2>
+      <p class="muted">From planning documents to a shipped binary, in phases. Full detail in <code>docs/ROADMAP.md</code> in the repo.</p>
+
+      <ol class="roadmap">
+        <li class="current">
+          <span class="phase">Phase 0</span>
+          <span><span class="phase-name">Wait for the Blood release + syntax rundown</span>
+          <span class="phase-desc">Read the real syntax, stdlib, and docs when they land: CLI args, file I/O, env vars, HTTP, exit codes.</span></span>
+        </li>
+        <li>
+          <span class="phase">Phase 1</span>
+          <span><span class="phase-name">Hello-world + project/build setup</span>
+          <span class="phase-desc">Build a hello-world with the real Blood toolchain on macOS and verify the unblock criteria.</span></span>
+        </li>
+        <li>
+          <span class="phase">Phase 2</span>
+          <span><span class="phase-name"><code>baoc calendar</code></span>
+          <span class="phase-desc">First real command — a no-auth smoke test of the toolchain and HTTP path.</span></span>
+        </li>
+        <li>
+          <span class="phase">Phase 3</span>
+          <span><span class="phase-name"><code>baoc download</code> + <code>baoc read</code></span>
+          <span class="phase-desc">Session auth and fetch-once caching under <code>inputs/</code> and <code>cache/</code>.</span></span>
+        </li>
+        <li>
+          <span class="phase">Phase 4</span>
+          <span><span class="phase-name"><code>baoc submit</code></span>
+          <span class="phase-desc">Submit an answer for a day/year/part and print AoC&rsquo;s verdict.</span></span>
+        </li>
+        <li>
+          <span class="phase">Phase 5</span>
+          <span><span class="phase-name">Packaging / release</span>
+          <span class="phase-desc">Build and release process from the real Blood toolchain; README examples verified against the shipped binary.</span></span>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="etiquette">
+    <div class="wrap">
+      <h2><span class="star" aria-hidden="true">★</span> Advent of Code etiquette</h2>
+      <ul class="etiquette">
+        <li>Fetch each puzzle and input <strong>once</strong> and cache it — never hammer <a href="https://adventofcode.com">adventofcode.com</a>.</li>
+        <li>Include a proper <code>User-Agent</code> with contact info on every request.</li>
+        <li>Never commit a session cookie — <code>.adventofcode.session</code>, <code>*.session</code>, and <code>.env</code> are gitignored.</li>
+        <li>For your own account and session only; no automated solving or submission at scale.</li>
+      </ul>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span class="foot-brand"><img src="logo.svg" alt="" aria-hidden="true" width="28" height="28"> baoc</span>
+    <nav aria-label="Footer">
+      <a href="https://github.com/WillCraig/baoc">GitHub repo</a>
+      <a href="https://github.com/WillCraig/baoc/issues/1">Issue #1 — Blood release blocker</a>
+      <a href="https://github.com/anomalyco/blood">Blood</a>
+      <a href="https://github.com/scarvalhojr/aoc-cli">aoc-cli (reference)</a>
+      <a href="https://adventofcode.com">adventofcode.com</a>
+    </nav>
+  </div>
+</footer>
+
+</body>
+</html>

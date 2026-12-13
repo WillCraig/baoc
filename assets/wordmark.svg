@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 280" role="img" aria-labelledby="baoc-wordmark-title baoc-wordmark-desc">
+  <title id="baoc-wordmark-title">baoc</title>
+  <desc id="baoc-wordmark-desc">The baoc logo mark — a blood drop in a red gradient with a gold star in its center — next to the wordmark baoc in bold monospace, on a near-black background.</desc>
+  <defs>
+    <linearGradient id="baoc-blood-wordmark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E03131"/>
+      <stop offset="100%" stop-color="#8B0000"/>
+    </linearGradient>
+  </defs>
+  <rect x="1.5" y="1.5" width="757" height="277" rx="40" fill="#0F0F12" stroke="#E03131" stroke-opacity="0.35" stroke-width="3"/>
+  <g transform="translate(46 32) scale(0.84375)">
+    <path d="M128 10 C100 58 42 116 42 166 A86 86 0 0 0 214 166 C214 116 156 58 128 10 Z" fill="url(#baoc-blood-wordmark)"/>
+    <ellipse cx="92" cy="134" rx="12" ry="25" fill="#FFFFFF" opacity="0.16" transform="rotate(-18 92 134)"/>
+    <polygon points="128,130 136.8,153.9 162.2,154.9 142.3,170.6 149.2,195.1 128,181 106.8,195.1 113.7,170.6 93.8,154.9 119.2,153.9" fill="#FFD43B"/>
+  </g>
+  <text x="300" y="144" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="140" font-weight="700" letter-spacing="-2" fill="#F5F0E8" dominant-baseline="central">baoc</text>
+</svg>

@@ -1,4 +1,18 @@
-# baoc
+<p align="center">
+  <img src="assets/wordmark.svg" alt="baoc — a blood drop with a gold star next to the baoc wordmark" width="440">
+</p>
+
+<h1 align="center">baoc</h1>
+
+<p align="center">
+  A clean-room reimplementation of the Advent of Code CLI (<a href="https://github.com/scarvalhojr/aoc-cli"><code>aoc-cli</code></a>) in <a href="https://github.com/anomalyco/blood">Blood</a>.
+</p>
+
+<p align="center">
+  <strong>Status: BLOCKED</strong> on the Blood compiler/stdlib release — expected week of Dec 14, 2026 · <a href="https://github.com/WillCraig/baoc/issues/1">issue #1</a>
+</p>
+
+<hr>
 
 A clean-room reimplementation of [`scarvalhojr/aoc-cli`](https://github.com/scarvalhojr/aoc-cli)
 (the Rust `aoc` tool: read puzzle descriptions, download puzzle input, submit
