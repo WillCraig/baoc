@@ -163,7 +163,7 @@
   .site-header nav a { color: var(--muted); transition: color 0.2s ease; }
   .site-header nav a:hover { color: var(--text); text-decoration: none; }
   .site-header nav a.github { color: var(--text); font-family: var(--mono); }
-  .motion-btn {
+  .motion-btn, .scene-btn {
     font-family: var(--mono);
     font-size: 0.8rem;
     color: var(--muted);
@@ -173,8 +173,10 @@
     padding: 0.32rem 0.75rem;
     cursor: pointer;
     transition: color 0.2s ease, border-color 0.2s ease;
+    white-space: nowrap;
   }
-  .motion-btn:hover { color: var(--gold); border-color: rgba(255, 212, 59, 0.5); }
+  .motion-btn:hover, .scene-btn:hover { color: var(--gold); border-color: rgba(255, 212, 59, 0.5); }
+  .site-header nav { gap: 1rem; }
 
   /* Hero */
   .hero {
@@ -588,7 +590,8 @@
   }
 
   @media (max-width: 34rem) {
-    .site-header nav a:not(.github) { display: none; }
+    .site-header nav a { display: none; }
+    .site-header nav { gap: 0.5rem; }
     .roadmap li { flex-direction: column; gap: 0.15rem; }
     .hero { padding-block: 3.2rem 2.6rem; }
   }
@@ -612,6 +615,7 @@
       <a href="#status">Status</a>
       <a href="#roadmap">Roadmap</a>
       <a class="github" href="https://github.com/WillCraig/baoc">github ↗</a>
+      <button class="scene-btn" id="scene-toggle" type="button" aria-label="Switch background scene" title="A/B: ?bg=tree or ?bg=forest forces a scene">🌲 Big tree</button>
       <button class="motion-btn" id="motion-toggle" type="button">❚❚ Motion</button>
     </nav>
   </div>
@@ -839,6 +843,117 @@
     return lines;
   }
 
+  /* ==== Scene variant (A/B) ====
+     - ?bg=tree / ?bg=forest forces a scene and remembers it (localStorage)
+     - the header scene toggle forces a scene, remembers it, and sets ?bg=
+     - otherwise each new session rolls a RARE scene: 15% big tree, 85% forest
+       (sessionStorage keeps reloads in the same tab on the same scene) */
+  var SCENE_KEY = "baoc-bg-scene";
+  var SCENE_SESSION_KEY = "baoc-bg-scene-session";
+  var BIG_TREE_RARE = 0.15;
+  function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
+  function ssGet(k) { try { return window.sessionStorage.getItem(k); } catch (e) { return null; } }
+  function ssSet(k, v) { try { window.sessionStorage.setItem(k, v); } catch (e) { /* ignore */ } }
+  function pickScene() {
+    var param = null;
+    try { param = new URLSearchParams(window.location.search).get("bg"); } catch (e) { /* ignore */ }
+    if (param === "tree" || param === "forest") { lsSet(SCENE_KEY, param); return param; }
+    var remembered = lsGet(SCENE_KEY);
+    if (remembered === "tree" || remembered === "forest") return remembered;
+    var session = ssGet(SCENE_SESSION_KEY);
+    if (session === "tree" || session === "forest") return session;
+    var rolled = Math.random() < BIG_TREE_RARE ? "tree" : "forest";
+    ssSet(SCENE_SESSION_KEY, rolled);
+    return rolled;
+  }
+  var scene = pickScene();
+
+  function updateSceneToggle() {
+    var btn = document.getElementById("scene-toggle");
+    document.documentElement.setAttribute("data-scene", scene);
+    if (!btn) return;
+    btn.textContent = scene === "tree" ? "🌲 Forest" : "🌲 Big tree";
+    btn.title = scene === "tree"
+      ? "Rare big-tree scene (?bg=tree) — click for the forest scene"
+      : "Forest scene — click for the rare big-tree scene (?bg=tree)";
+  }
+
+  /* === Variant B: one LARGE tiered AoC pine filling the background === */
+  var bigTreeRows = [];
+  function buildBigTree() {
+    // AoC-calendar pine, scaled up: /|##|\ tiers over a widening # core.
+    var rows = [], level, w;
+    rows.push({ text: "/\\", fill: "/" });
+    rows.push({ text: "/__\\", fill: "_" });
+    for (level = 0; level < 8; level++) {
+      w = 2 + level * 2;
+      rows.push({ text: "/|" + "#".repeat(w) + "|\\", fill: "#" });
+      rows.push({ text: "/_|" + "#".repeat(w) + "|_\\", fill: "#" });
+    }
+    rows.push({ text: "|||||", fill: "|", trunk: true });
+    rows.push({ text: "|___|", fill: "_", trunk: true });
+    return rows;
+  }
+  function hash01(n) {
+    var x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  }
+  function drawBigTree(t, scroll) {
+    if (!bigTreeRows.length) bigTreeRows = buildBigTree();
+    var rows = bigTreeRows.length;
+    var maxLen = 0;
+    bigTreeRows.forEach(function (r) { maxLen = Math.max(maxLen, r.text.length); });
+    var fontByH = (H * 0.82) / (rows + 1);
+    var fontByW = (W * (W < 760 ? 0.94 : 0.58)) / (maxLen * 0.62);
+    var font = Math.max(16, Math.min(fontByH, fontByW));
+    var lineH = font * 1.04;
+    var cx = (W < 760 ? W * 0.5 : W * 0.68) + (smoothMX - 0.5) * 16;
+    var startY = H * 0.15 - (smoothMY - 0.5) * 8 - Math.min(scroll * 0.02, 36);
+
+    ctx.font = "700 " + font + "px ui-monospace, Menlo, Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    var charW = ctx.measureText("M").width || font * 0.6;
+
+    // Gold star topper (sways most, pulses gently)
+    var topSway = Math.sin(t * 0.0007) * font * 0.12;
+    var starA = 0.75 + 0.25 * Math.sin(t * 0.002);
+    ctx.fillStyle = "rgba(255,212,59," + starA.toFixed(3) + ")";
+    ctx.font = "700 " + font + "px ui-monospace, Menlo, Consolas, monospace";
+    ctx.fillText("★", cx + topSway, startY - lineH * 1.08);
+    ctx.font = "700 " + font + "px ui-monospace, Menlo, Consolas, monospace";
+
+    for (var i = 0; i < rows; i++) {
+      var row = bigTreeRows[i];
+      var frac = i / Math.max(1, rows - 1);
+      var sway = Math.sin(t * 0.0007 + i * 0.38) * (1 - frac) * font * 0.12;
+      var alpha = 0.10 + frac * 0.08;
+      ctx.fillStyle = "rgba(205,200,220," + alpha.toFixed(3) + ")";
+      ctx.fillText(row.text, cx + sway, startY + i * lineH);
+
+      // Twinkling baubles on the '#' tier rows (small drawn dots, not glyphs)
+      if (row.fill === "#" && !row.trunk) {
+        var rowW = ctx.measureText(row.text).width;
+        var startX = cx + sway - rowW / 2;
+        for (var k = 1; k < row.text.length - 1; k++) {
+          if (row.text.charAt(k) !== "#") continue;
+          if (hash01(i * 97 + k * 13) > 0.72) {
+            var tw = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(t * (0.0015 + hash01(k * 3 + i) * 0.002) + k * 1.7 + i));
+            var gold = hash01(k * 31 + i * 17) > 0.72;
+            ctx.fillStyle = gold
+              ? "rgba(255,212,59," + (tw * 0.9).toFixed(3) + ")"
+              : "rgba(255,107,107," + (tw * 0.85).toFixed(3) + ")";
+            ctx.beginPath();
+            ctx.arc(startX + (k + 0.5) * charW, startY + i * lineH + font * 0.38, Math.max(1.6, font * 0.085), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    }
+    ctx.textAlign = "left";
+  }
+
   function buildScene() {
     var rand = seeded(20261201 + Math.floor(W / 7) + Math.floor(H / 11));
     stars = []; treesFar = []; treesNear = []; flakes = []; glyphs = [];
@@ -960,9 +1075,9 @@
       );
     }
 
-    // Scattered AoC-calendar glyphs
+    // Scattered AoC-calendar glyphs (forest scene only; the big tree is the art)
     ctx.font = "12px ui-monospace, Menlo, Consolas, monospace";
-    for (var g = 0; g < glyphs.length; g++) {
+    for (var g = 0; scene !== "tree" && g < glyphs.length; g++) {
       var gl = glyphs[g];
       var ga = 0.05 + 0.07 * (0.5 + 0.5 * Math.sin(t * 0.0006 + gl.phase));
       ctx.fillStyle = gl.ch === "★"
@@ -971,9 +1086,14 @@
       ctx.fillText(gl.ch, gl.x + (smoothMX - 0.5) * gl.depth, gl.y - scroll * (gl.depth * 0.005));
     }
 
-    // Tree layers (far first)
-    treesFar.forEach(function (tr) { drawTree(tr, t); });
-    treesNear.forEach(function (tr) { drawTree(tr, t); });
+    // Trees: variant B = one large tree; variant A = parallax forest layers
+    ctx.textAlign = "left";
+    if (scene === "tree") {
+      drawBigTree(t, scroll);
+    } else {
+      treesFar.forEach(function (tr) { drawTree(tr, t); });
+      treesNear.forEach(function (tr) { drawTree(tr, t); });
+    }
 
     // Snow ground squiggles along the bottom edge, like AoC terrain lines.
     ctx.font = "13px ui-monospace, Menlo, Consolas, monospace";
@@ -1202,6 +1322,20 @@
     }
   }
   toggleBtn.addEventListener("click", function () { setPaused(!motionPaused); });
+
+  /* Scene (A/B) toggle: forces + remembers the scene and reflects it in ?bg= */
+  document.getElementById("scene-toggle").addEventListener("click", function () {
+    scene = scene === "tree" ? "forest" : "tree";
+    lsSet(SCENE_KEY, scene);
+    ssSet(SCENE_SESSION_KEY, scene);
+    try {
+      var url = new URL(window.location.href);
+      url.searchParams.set("bg", scene);
+      window.history.replaceState(null, "", url.toString());
+    } catch (e) { /* file:// etc. — scene still switches */ }
+    updateSceneToggle();
+    if (motionPaused || reducedMotion.matches) drawFrame(performance.now(), true);
+  });
   if (reducedMotion.matches) {
     // Reduced-motion users get a static scene; the toggle still allows replaying
     // the static terminal, and CSS already disables CSS animations for them.
@@ -1252,6 +1386,7 @@
   track.innerHTML += track.innerHTML;
 
   /* ================= Go ================= */
+  updateSceneToggle();
   resize();
   if (reducedMotion.matches || motionPaused) {
     drawFrame(performance.now(), true);
