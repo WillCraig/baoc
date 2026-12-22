@@ -1,0 +1,307 @@
+/// Advent of Code network and session access: one fetch-once HTTP client
+/// for adventofcode.com, with the session cookie kept out of logs and
+/// errors. Fetches go through the `http.Client` service so tests can
+/// substitute `http.Client.Stub` and never touch the network.
+namespace baoc
+
+/// Sent on every request, per AoC etiquette: who we are and where this
+/// tool lives. No contact address beyond the project URL for now.
+pub const USER_AGENT: str = "baoc/0.1.0 (+https://github.com/WillCraig/baoc; local-development build)"
+
+/// Why a fetch failed after the request itself succeeded.
+@derive(Copy)
+pub enum FetchFault {
+    Status { code: u16 },
+    /// The response held nothing the caller could use (e.g. no verdict).
+    Unexpected,
+}
+
+/// The calendar page URL for `year`, e.g. `https://adventofcode.com/2024`.
+pub fn calendar_url(year: u64) -> str {
+    "https://adventofcode.com/$year"
+}
+
+/// The puzzle page URL, e.g. `https://adventofcode.com/2024/day/1`.
+pub fn puzzle_url(year: u64, day: u64) -> str {
+    "https://adventofcode.com/$year/day/$day"
+}
+
+/// The puzzle input URL, e.g. `https://adventofcode.com/2024/day/1/input`.
+pub fn input_url(year: u64, day: u64) -> str {
+    "https://adventofcode.com/$year/day/$day/input"
+}
+
+/// The answer-submission endpoint for a puzzle.
+pub fn answer_url(year: u64, day: u64) -> str {
+    "https://adventofcode.com/$year/day/$day/answer"
+}
+
+/// The private-leaderboard JSON endpoint for leaderboard `id`.
+pub fn leaderboard_url(id: str) -> str {
+    "https://adventofcode.com/leaderboard/private/view/$id.json"
+}
+
+fn trimmed_nonempty(text: str) -> Option<str> {
+    let trimmed = text.trim()
+    if trimmed.is_empty() {
+        Option.None
+    } else {
+        Option.Some(trimmed.clone())
+    }
+}
+
+fn first_token(candidate: Option<str>) -> Option<str> {
+    match candidate {
+        Option.Some(t) => trimmed_nonempty(t),
+        Option.None => Option.None,
+    }
+}
+
+/// Picks the session token in `aoc-cli`’s documented precedence: explicit
+/// `--session-file` contents, then `$ADVENT_OF_CODE_SESSION`, then
+/// `~/.adventofcode.session`, then the config-dir `adventofcode.session`.
+/// Blank values count as absent. Pure, so every source is unit-tested
+/// without touching the real environment or home directory.
+pub fn pick_session(explicit: Option<str>, env_token: Option<str>, home_text: Option<str>, config_text: Option<str>) -> Option<str> {
+    match first_token(explicit) {
+        Option.Some(t) => return Option.Some(t),
+        Option.None => (),
+    }
+    match first_token(env_token) {
+        Option.Some(t) => return Option.Some(t),
+        Option.None => (),
+    }
+    match first_token(home_text) {
+        Option.Some(t) => return Option.Some(t),
+        Option.None => (),
+    }
+    first_token(config_text)
+}
+
+fn read_session_file(path: str) -> Option<str> needs { std.sys.Fs } {
+    try {
+        Option.Some(std.sys.Fs.read_text(path)?)
+    } catch {
+        std.sys.IoError { .. } => Option.None,
+        std.Malformed { .. } => Option.None,
+    }
+}
+
+fn home_session_path() -> str needs { std.sys.Env } {
+    match std.sys.Env.var("HOME") {
+        Option.Some(home) => "$home/.adventofcode.session",
+        Option.None => ".adventofcode.session",
+    }
+}
+
+fn config_session_path() -> str needs { std.sys.Env } {
+    match first_token(std.sys.Env.var("XDG_CONFIG_HOME")) {
+        Option.Some(dir) => "$dir/adventofcode.session",
+        Option.None => {
+            match std.sys.Env.var("HOME") {
+                Option.Some(home) => "$home/.config/adventofcode.session",
+                Option.None => ".config/adventofcode.session",
+            }
+        },
+    }
+}
+
+/// Loads the session token following `pick_session`’s precedence:
+/// `--session-file` path when given, `$ADVENT_OF_CODE_SESSION`,
+/// `~/.adventofcode.session`, then the config-dir file. Returns `None`
+/// when no source yields a token. Never logs the token.
+pub fn load_session(session_file: Option<str>) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    let explicit: Option<str> = match session_file {
+        Option.Some(p) => read_session_file(p),
+        Option.None => Option.None,
+    }
+    let home_text: Option<str> = read_session_file(home_session_path())
+    let config_text: Option<str> = read_session_file(config_session_path())
+    pick_session(explicit, std.sys.Env.var("ADVENT_OF_CODE_SESSION"), home_text, config_text)
+}
+
+fn with_headers(move req: http.ClientRequest, session: Option<str>) -> http.ClientRequest fails { http.InvalidHeader } {
+    let req: http.ClientRequest = req.with_header("User-Agent", USER_AGENT)?
+    match session {
+        Option.Some(token) => req.with_header("Cookie", "session=$token")?,
+        Option.None => req,
+    }
+}
+
+fn text_response(resp: http.ClientResponse) -> str fails { http.ClientError, FetchFault } {
+    if resp.status != 200u16 {
+        fail FetchFault.Status { code: resp.status }
+    }
+    resp.text()?
+}
+
+fn execute_get(url: str, session: Option<str>) -> http.ClientResponse needs { http.Client } fails { http.ClientError, http.InvalidHeader } {
+    let req: http.ClientRequest = with_headers(http.ClientRequest.get(url), session)?
+    http.execute_with_redirects(req, http.RedirectConfig {})?
+}
+
+/// Fetches the raw calendar page HTML for `year`. The session cookie is
+/// sent only when `session` is present; calendar marks are only meaningful
+/// with one (see `calendar.blood`).
+pub fn fetch_calendar_html(year: u64, session: Option<str>) -> str needs { http.Client } fails { http.ClientError, http.InvalidHeader, FetchFault } {
+    text_response(execute_get(calendar_url(year), session)?)?
+}
+
+/// Fetches and parses the calendar for `year` in one call.
+pub fn fetch_calendar(year: u64, session: Option<str>) -> Vec<DayStars> needs { http.Client } fails { http.ClientError, http.InvalidHeader, FetchFault } {
+    parse_calendar(fetch_calendar_html(year, session)?)
+}
+
+/// Fetches the raw puzzle page HTML for a day (public; the session is sent
+/// when present so an unlocked part 2 renders too).
+pub fn fetch_puzzle_html(year: u64, day: u64, session: Option<str>) -> str needs { http.Client } fails { http.ClientError, http.InvalidHeader, FetchFault } {
+    text_response(execute_get(puzzle_url(year, day), session)?)?
+}
+
+/// Fetches the raw puzzle input text for a day. Callers must require a
+/// session first — AoC serves inputs only to the puzzle’s owner session.
+pub fn fetch_input(year: u64, day: u64, session: Option<str>) -> str needs { http.Client } fails { http.ClientError, http.InvalidHeader, FetchFault } {
+    text_response(execute_get(input_url(year, day), session)?)?
+}
+
+/// Fetches the private leaderboard JSON document for `id`.
+pub fn fetch_leaderboard_json(id: str, session: Option<str>) -> str needs { http.Client } fails { http.ClientError, http.InvalidHeader, FetchFault } {
+    text_response(execute_get(leaderboard_url(id), session)?)?
+}
+
+/// Percent-encodes `text` for a form field: unreserved bytes pass through,
+/// space becomes `+`, everything else becomes `%XX` (uppercase hex).
+pub fn percent_encode(text: str) -> str {
+    // Every emitted piece is ASCII by construction (kept bytes are
+    // unreserved ASCII; escapes are `%` plus hex), so plain string
+    // pushes suffice — no fallible decode. Slicing `text` at a kept
+    // byte is boundary-safe: the byte is a whole ASCII character.
+    let hex: str = "0123456789ABCDEF"
+    let out: str = ""
+    let b: [u8] = text
+    for i in 0..b.len() {
+        let c: u8 = b[i]
+        let keep: bool = (c >= 65u8 && c <= 90u8) || (c >= 97u8 && c <= 122u8) || (c >= 48u8 && c <= 57u8) || c == 45u8 || c == 95u8 || c == 46u8 || c == 126u8
+        if keep {
+            out.push(text[i..i + 1u64])
+        } else if c == 32u8 {
+            out.push("+")
+        } else {
+            out.push("%")
+            out.push(hex[(c >> 4u8).to_u64()..(c >> 4u8).to_u64() + 1u64])
+            out.push(hex[(c & 15u8).to_u64()..(c & 15u8).to_u64() + 1u64])
+        }
+    }
+    out
+}
+
+/// Submits `answer` for `part` (1 or 2) and returns the final response
+/// HTML after AoC’s redirect back to the puzzle page; the verdict text is
+/// extracted by `puzzle.extract_verdict`. One POST, no retries: submitting
+/// is a deliberate, human-initiated action.
+pub fn submit_answer(year: u64, day: u64, part: u64, answer: str, session: Option<str>) -> str needs { http.Client } fails { http.ClientError, http.InvalidHeader, FetchFault } {
+    let form: str = "level=$part&answer=${percent_encode(answer)}"
+    let req: http.ClientRequest = with_headers(http.ClientRequest.post(answer_url(year, day)), session)?
+    let req: http.ClientRequest = req.with_text_body(form)
+    let req: http.ClientRequest = req.with_header("Content-Type", "application/x-www-form-urlencoded")?
+    let resp: http.ClientResponse = http.execute_with_redirects(req, http.RedirectConfig {})?
+    text_response(resp)?
+}
+
+/// Today’s UTC date as plain fields, for day/year resolution.
+@derive(std.Eq, std.Show, Copy)
+pub struct Today {
+    pub year: i64,
+    pub month: u64,
+    pub day: u64,
+}
+
+/// The current UTC date from the system clock.
+pub fn today() -> Today needs { std.sys.Clock } {
+    let d: std.time.Date = std.time.utc(std.sys.Clock.wall()).date
+    Today { year: d.year.to_i64(), month: d.month.to_u64(), day: d.day.to_u64() }
+}
+
+/// The most recent Advent of Code event year given today's UTC year/month:
+/// December counts as the current year, January onward the previous one,
+/// never before the first event in 2015.
+pub fn default_year(wall_year: i64, wall_month: u64) -> u64 {
+    let y: i64 = if wall_month == 12u64 { wall_year } else { wall_year - 1i64 }
+    if y < 2015i64 { 2015u64 } else { y.to_u64() }
+}
+
+/// The event year to act on: the requested year when given, else the most
+/// recent event year as of `t` (see `default_year`).
+pub fn resolve_year(requested: Option<u64>, t: Today) -> u64 {
+    match requested {
+        Option.Some(y) => y,
+        Option.None => default_year(t.year, t.month),
+    }
+}
+
+/// The day to act on: the requested day when given, else the last unlocked
+/// day — today’s day-of-month (clamped to 1–25) during the event year’s
+/// December, or day 25 for past and future years. Pure over `Today` so the
+/// inference is unit-tested without a clock.
+pub fn resolve_day(requested: Option<u64>, year: u64, t: Today) -> u64 {
+    match requested {
+        Option.Some(d) => d,
+        Option.None => {
+            if t.year == year.to_i64() && t.month == 12u64 {
+                if t.day < 1u64 { 1u64 } else if t.day > 25u64 { 25u64 } else { t.day }
+            } else {
+                25u64
+            }
+        },
+    }
+}
+
+/// Whether the puzzle for `year`/`day` cannot be unlocked yet on `t`:
+/// any future year, or a December day still ahead in the current year.
+/// (AoC unlocks at midnight EST; this compares UTC dates, so it may call a
+/// puzzle locked for the first hours of its day — safe direction.)
+pub fn is_locked(year: u64, day: u64, t: Today) -> bool {
+    let y: i64 = year.to_i64()
+    if y > t.year {
+        true
+    } else if y < t.year {
+        false
+    } else if t.month < 12u64 {
+        true
+    } else {
+        t.day < day
+    }
+}
+
+/// Width resolution: explicit `--width`, else the terminal’s columns, else
+/// `$COLUMNS`, else 80.
+pub fn resolve_width(requested: u64, tty_cols: u64, columns_env: Option<str>) -> u64 {
+    if requested > 0u64 {
+        return requested
+    }
+    if tty_cols > 0u64 {
+        return tty_cols
+    }
+    let from_env: u64 = match columns_env {
+        Option.Some(s) => try { std.num.parse_u64(s.trim())? } catch {
+            std.Malformed { .. } => 0u64,
+            std.Overflow { .. } => 0u64,
+        },
+        Option.None => 0u64,
+    }
+    if from_env > 0u64 { from_env } else { 80u64 }
+}
+
+/// Columns of stdout’s terminal, or 0 when stdout is not a terminal (or the
+/// size cannot be asked). The borrowed descriptor is handed straight back
+/// with `into_raw`, so stdout is never closed here.
+pub fn terminal_cols() -> u64 needs { std.sys.Tty } {
+    let fd: std.os.Fd = std.os.from_raw(1i32)
+    let cols: u64 = try {
+        std.sys.Tty.winsize(fd)?.cols.to_u64()
+    } catch {
+        std.sys.IoError { .. } => 0u64
+    }
+    let _raw: i32 = std.os.into_raw(move fd)
+    cols
+}

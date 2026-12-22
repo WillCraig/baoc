@@ -4,48 +4,57 @@ Clean-room reimplementation of `scarvalhojr/aoc-cli` in Blood.
 See [`../SPEC.md`](../SPEC.md) for goal, non-goals, command surface, auth,
 caching, and unblock criteria.
 
-## Phase 0 — Wait for Blood release + syntax rundown
+## Phase 0 — Wait for Blood release + syntax rundown ✅
 
-- Blood compiler + standard library source has not been released yet
-  (`anomalyco/blood` is a public placeholder as of Dec 12, 2026; source
-  expected the week of Dec 14, 2026).
-- Read the real syntax / stdlib / docs when they land, focusing on:
-  CLI arg parsing, file I/O, env vars, HTTP client (or FFI/shell-out
-  decision), exit codes, JSON/HTML handling if any.
-- **Blocked:** no implementation work in this phase. No invented Blood
-  syntax.
+- Blood released (blood-lang.org / `anomalyco/blood`); 0.0.19 installed
+  and verified 2026-12-22 (`blood test/run/build` hello-world green).
+- Syntax/stdlib read for the needed parts: CLI args (`std.os.args`),
+  file I/O (`std.sys.Fs`), env vars (`std.sys.Env`), HTTP (`pkg/http`
+  `ClientFetch` + `http.DnsLookup`, HTTPS via pre-alpha `pkg/tls`),
+  exit codes (`main() -> u8`). No shell-out/FFI needed.
 
-## Phase 1 — Hello-world + project/build setup
+## Phase 1 — Hello-world + project/build setup ✅
 
-- Build a hello-world with the real Blood toolchain on macOS.
-- Set up the project/build/run path from the real toolchain.
-- Verify the unblock criteria in `SPEC.md` (file I/O + HTTP client, or
-  shell-out/FFI decision).
+- `package.blood` (`baoc`, entry `baoc.main`) + `package.lock` pinning
+  `http` at Blood v0.0.19; root-level sources like `bfd`/`bgrep`.
+- Build/run path: `blood test`, `blood check`, `blood lint`,
+  `blood build -o baoc` (needs Clang 16+; verified with system
+  Clang 23.1.5 + LLD).
 
-## Phase 2 — `baoc calendar` (no auth needed test)
+## Phase 2 — `baoc calendar` (no auth needed test) ✅
 
-- First real command: show calendar/stars for a year.
-- Usable as a no-auth smoke test of the toolchain + HTTP path, if the
-  calendar view is reachable without a session; otherwise stub the
-  rendering against sample data first.
+- First real command: live calendar fetch + per-day stars + totals,
+  sorted by day. Works unauthenticated over HTTPS; without a session
+  the stars are hidden with a note (public page marks every unlocked
+  day complete — verified live).
+- Remaining verification: with Will's session, compare `baoc calendar`
+  stars against `aoc calendar` for the same year.
 
-## Phase 3 — `baoc download` + `baoc read` (session auth + caching)
+## Phase 3 — `baoc download` + `baoc read` (session auth + caching) ✅
 
-- Session auth via `~/.adventofcode.session` / `ADVENT_OF_CODE_SESSION`
-  (never logged, never committed).
-- Fetch puzzle page/input once, cache under the planned layout
-  (`inputs/`, `cache/`), proper `User-Agent` with contact info.
-- `baoc read` prints the cached/fetched puzzle description.
+- Session auth in `aoc-cli` README precedence (explicit file > env >
+  home > config-dir), trimmed, never logged/committed.
+- Fetch-once files mirroring `aoc-cli` defaults: `puzzle.md` + `input`
+  in the working directory (skip-if-exists, `--overwrite` replaces).
+- `baoc read` (default command) prints local `puzzle.md` when present,
+  else fetches + converts (headings, emphasis, code, link footnotes,
+  wrapping). Locked puzzles refused before any fetch.
 
-## Phase 4 — `baoc submit`
+## Phase 4 — `baoc submit` + `baoc private-leaderboard` ✅
 
-- Submit an answer for day/year/part; print AoC's verdict.
-- Guardrails: requires auth, single human-initiated submission, no loops.
+- Submit: single form POST (session required, no retries), redirects
+  followed, verdict article printed.
+- Private leaderboard: AoC JSON → score-sorted day-column table.
 
-## Phase 5 — Packaging / release
+## Phase 5 — Packaging / release ✅ (LICENSE pending separate decision)
 
-- Naming already decided: `baoc` (Blood tools pattern: `bgrep`, `bfd`,
-  `bdu`, `bjq`, `bawk`).
-- Build/release process from the real Blood toolchain; README usage
-  examples verified against the shipped binary.
+- Naming: `baoc` (Blood tools pattern: `bgrep`, `bfd`, `bdu`, `bjq`, `bawk`).
+- Build/release: `blood build -o baoc` against pinned Blood 0.0.19
+  (`package.blood`/`package.lock`); README build + usage verified
+  against the built binary (52 tests, lint exit 0, live smokes).
 - Add a LICENSE only when decided separately.
+
+Remaining follow-ups (not blockers): live session comparison for
+calendar stars + a real submit/leaderboard round-trip with Will's
+cookie; default-day
+inference for non-25-day events (2026 has 12).

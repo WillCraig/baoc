@@ -1,0 +1,136 @@
+/// Command tests: `MemFs` + `http.Client.Stub` + captured stdio, so
+/// download/read/submit/leaderboard run end-to-end with zero network.
+namespace baoc
+
+priv const PUZZLE_HTML: str = r#"<main><h2>--- Day 1: Test Puzzle ---</h2><article class="day-desc"><p>Story <em>one</em>.</p></article></main>"#
+
+priv const INPUT_TEXT: str = "1 2 3\n4 5 6\n"
+
+priv const VERDICT_HTML: str = r#"<main><article><p>That's the right answer! <a href="/2024/day/1#part2">[Continue to Part Two]</a></p></article><article class="day-desc"><p>Story.</p></article></main>"#
+
+fn download_opts() -> Options {
+    Options { command: Option.Some(Command.Download), quiet: true }
+}
+
+fn input_route() -> http.StubRoute {
+    http.StubRoute.text(http.Method.Get, http.StubMatch.Exact { path: "/2024/day/1/input" }, 200u16, INPUT_TEXT)
+}
+
+fn puzzle_route() -> http.StubRoute {
+    http.StubRoute.text(http.Method.Get, http.StubMatch.Exact { path: "/2024/day/1" }, 200u16, PUZZLE_HTML)
+}
+
+test "download saves puzzle and input files" {
+    let cfg: http.ClientStubConfig = http.ClientStubConfig.empty().with_route(puzzle_route()).with_route(input_route())
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, http.Client.Stub(move cfg) } {
+        let rc: u8 = run_download(download_opts(), 2024u64, 1u64, .Some("tok"), 80u64)?
+        assert rc == 0u8
+        assert std.sys.Fs.read_text("input")? == INPUT_TEXT
+        let puzzle: str = std.sys.Fs.read_text("puzzle.md")?
+        assert puzzle.contains("## --- Day 1: Test Puzzle ---")
+        assert !puzzle.contains("<p>")
+    }
+}
+
+test "download skips existing input without fetching" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, http.Client.Stub(http.ClientStubConfig.empty()) } {
+        std.sys.write_text("input", "already here\n")?
+        let mut_opts: Options = download_opts()
+        mut_opts.input_only = true
+        let rc: u8 = run_download(mut_opts, 2024u64, 1u64, .Some("tok"), 80u64)?
+        assert rc == 0u8
+        assert std.sys.Fs.read_text("input")? == "already here\n"
+        assert http.ClientStubCtrl.request_count() == 0u64
+    }
+}
+
+test "download overwrite replaces existing input" {
+    let cfg: http.ClientStubConfig = http.ClientStubConfig.empty().with_route(input_route())
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, http.Client.Stub(move cfg) } {
+        std.sys.write_text("input", "stale\n")?
+        let mut_opts: Options = download_opts()
+        mut_opts.input_only = true
+        mut_opts.overwrite = true
+        let rc: u8 = run_download(mut_opts, 2024u64, 1u64, .Some("tok"), 80u64)?
+        assert rc == 0u8
+        assert std.sys.Fs.read_text("input")? == INPUT_TEXT
+    }
+}
+
+test "download input requires a session" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, http.Client.Stub(http.ClientStubConfig.empty()) } {
+        let mut_opts: Options = download_opts()
+        mut_opts.input_only = true
+        let rc: u8 = run_download(mut_opts, 2024u64, 1u64, .None, 80u64)?
+        assert rc == 1u8
+        assert !std.sys.Fs.exists("input")?
+        assert http.ClientStubCtrl.request_count() == 0u64
+    }
+}
+
+test "download into a nested path makes its directories" {
+    let cfg: http.ClientStubConfig = http.ClientStubConfig.empty().with_route(input_route())
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, http.Client.Stub(move cfg) } {
+        let mut_opts: Options = download_opts()
+        mut_opts.input_only = true
+        mut_opts.input_file = "deep/nested/input"
+        let rc: u8 = run_download(mut_opts, 2024u64, 1u64, .Some("tok"), 80u64)?
+        assert rc == 0u8
+        assert std.sys.Fs.read_text("deep/nested/input")? == INPUT_TEXT
+    }
+}
+
+test "read prints the local puzzle file without fetching" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, http.Client.Stub(http.ClientStubConfig.empty()) } {
+        std.sys.write_text("puzzle.md", "## --- Day 1: Local ---\n\nLocal text.\n")?
+        let rc: u8 = run_read(download_opts(), 2024u64, 1u64, .None, 80u64)?
+        assert rc == 0u8
+        let out: str = std.sys.Stdio.Capture.stdout_text()?
+        assert out.contains("Local text.")
+        assert http.ClientStubCtrl.request_count() == 0u64
+    }
+}
+
+test "read fetches and converts when no local file exists" {
+    let cfg: http.ClientStubConfig = http.ClientStubConfig.empty().with_route(puzzle_route())
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, http.Client.Stub(move cfg) } {
+        let rc: u8 = run_read(download_opts(), 2024u64, 1u64, .None, 80u64)?
+        assert rc == 0u8
+        let out: str = std.sys.Stdio.Capture.stdout_text()?
+        assert out.contains("## --- Day 1: Test Puzzle ---")
+        assert http.ClientStubCtrl.request_count() == 1u64
+    }
+}
+
+test "submit follows the redirect and prints the verdict" {
+    let headers: http.ClientHeaders = http.ClientHeaders.new()
+    headers.set("Location", "/2024/day/1")?
+    let post_route: http.StubRoute = http.StubRoute.ok(http.Method.Post, http.StubMatch.Exact { path: "/2024/day/1/answer" }, 302u16, move headers, [])
+    let cfg: http.ClientStubConfig = http.ClientStubConfig.empty().with_route(post_route).with_route(http.StubRoute.text(http.Method.Get, http.StubMatch.Exact { path: "/2024/day/1" }, 200u16, VERDICT_HTML))
+    provide { std.sys.Stdio.Capture, http.Client.Stub(move cfg) } {
+        let rc: u8 = run_submit(download_opts(), 2024u64, 1u64, 1u64, "42", .Some("tok"))?
+        assert rc == 0u8
+        let out: str = std.sys.Stdio.Capture.stdout_text()?
+        assert out.contains("That's the right answer!")
+        assert http.ClientStubCtrl.request_count() == 2u64
+    }
+}
+
+test "submit requires a session and sends nothing without one" {
+    provide { std.sys.Stdio.Capture, http.Client.Stub(http.ClientStubConfig.empty()) } {
+        let rc: u8 = run_submit(download_opts(), 2024u64, 1u64, 1u64, "42", .None)?
+        assert rc == 1u8
+        assert http.ClientStubCtrl.request_count() == 0u64
+    }
+}
+
+test "leaderboard command prints the rendered table" {
+    let cfg: http.ClientStubConfig = http.ClientStubConfig.empty().with_route(http.StubRoute.text(http.Method.Get, http.StubMatch.Exact { path: "/leaderboard/private/view/1234.json" }, 200u16, LEADERBOARD_JSON))
+    provide { std.sys.Stdio.Capture, http.Client.Stub(move cfg) } {
+        let rc: u8 = run_leaderboard(download_opts(), "1234", .Some("tok"))?
+        assert rc == 0u8
+        let out: str = std.sys.Stdio.Capture.stdout_text()?
+        assert out.contains("Private leaderboard of me & my friends for Advent of Code 2024.")
+        assert out.contains("Alice")
+    }
+}

@@ -27,64 +27,111 @@ the README / `--help` surface and the Advent of Code site's own etiquette.
 
 ## Command surface
 
-Mirroring `aoc-cli`; exact flag spelling to be confirmed against aoc-cli's
-documented interface during the design issue ("Design: map aoc-cli command
-surface (clean-room)").
+Mirroring `aoc-cli` 0.12.0 as observed from its `--help` output (Dec 2026):
+global options `-d/--day`, `-y/--year`, `-s/--session-file`, `-w/--width`,
+`-o/--overwrite`, `-I/--input-only`, `-P/--puzzle-only`, `-i/--input-file`
+(default `input`), `-p/--puzzle-file` (default `puzzle.md`),
+`-m/--show-html-markup`, `-q/--quiet`, `--debug`, `-h/--help`, `-V/--version`;
+commands `calendar` (c), `download` (d), `read` (r, aoc-cli's default),
+`submit` (s) `<PART> <ANSWER>`, `private-leaderboard` (p) `<ID>`. Options may
+appear before or after the subcommand; `-y2024` and `--year=2024` spellings
+work. `baoc` with no command defaults to `read`, like `aoc-cli`.
 
-### `baoc read`
+### `baoc read` (default command)
 
 - Print the puzzle description for the requested day/year to stdout.
-- `--year <YEAR>`, `--day <DAY>` select the puzzle; defaults should follow
-  aoc-cli (current year / current day-of-December behavior — to confirm).
-- Fetches the puzzle page at most once; cached thereafter.
+- Defaults mirror `aoc-cli`: last event year, last unlocked day
+  (today's day-of-month in December, else day 25; see the event-length
+  note under Auth/known limits below).
+- If `puzzle.md` (or `-p` path) exists locally it is printed instead of
+  fetching — download first, then read offline. The file is whatever day
+  it was downloaded for; `download --overwrite` replaces it.
+- Otherwise the public puzzle page is fetched and converted: `##`
+  headings, `_emphasis_`, `` `code` ``, lists, indented code blocks,
+  `[text][n]` link footnotes, entities decoded, wrapped to
+  `--width`/terminal/`$COLUMNS`/80. `-m` passes article HTML through raw.
 
 ### `baoc download`
 
-- Download the puzzle **input** for the requested day/year and save it to
-  the cache layout below (and/or stdout, mirroring aoc-cli).
-- `--year <YEAR>`, `--day <DAY>` as above.
-- If the input is already cached, use the cache and do not re-request.
+- Save the puzzle description (`puzzle.md`) and input (`input`) for the
+  requested day/year to the paths from `-p`/`-i` (parent dirs created).
+- Fetch-once: an existing file is kept with **no network request** unless
+  `--overwrite`. `-I` input-only, `-P` puzzle-only (both flags = both).
+- Input requires a session; the puzzle page is public. Locked puzzles
+  are refused before any fetch.
 
 ### `baoc submit`
 
-- Submit an answer for the requested day/year/part.
-- `--year <YEAR>`, `--day <DAY>`, plus a part selector / answer argument
-  mirroring aoc-cli (exact form to be confirmed in design).
-- Print Advent of Code's verdict response (correct / incorrect / etc.)
-  to the terminal.
-- Requires session auth (see below).
+- `baoc submit <1|2> <answer>` for the requested day/year: one form POST
+  to the answer endpoint, redirects followed, AoC's verdict article
+  printed (correct / wrong / already-solved / wait messages). No retries.
+- Requires session auth; a wrong answer still exits 0 (the submission
+  succeeded — AoC judged it), matching `aoc-cli` printing the verdict.
 
 ### `baoc calendar`
 
 - Show the Advent calendar for the year: days completed and stars earned.
-- `--year <YEAR>` selects the year.
+- `--year <YEAR>` selects the year; default is the current (in December) or
+  last event year.
 - No manual solving or submission; read-only view of progress.
+- Fetched live every run (stars change). Without a session the public page
+  renders both completion marks on every unlocked day (verified Dec 2026),
+  so `baoc` clears the stars and prints a "no session loaded" note instead
+  of fake totals. With a session the marks are the reader's own.
+- Divergence: `aoc-cli` draws an ASCII tree; `baoc` prints a sorted
+  per-day list with totals (same data, plainer rendering).
+
+### `baoc private-leaderboard`
+
+- `baoc private-leaderboard <id>`: fetch the leaderboard JSON and print
+  the score-sorted table (one character per day, `*`/`'.'`), with
+  `aoc-cli`'s header/legend text. Requires a session. (The group name in
+  the title line is not in AoC's JSON; `baoc` uses `aoc-cli`'s wording
+  with the event year from the document.)
 
 ### Common options
 
 - `--year / --day` on the commands that take a puzzle coordinate.
-- Session auth via `~/.adventofcode.session` or `ADVENT_OF_CODE_SESSION`
-  (see Auth).
-- Puzzle input / page caching on disk (see Caching).
+- Session auth in `aoc-cli` README precedence (see Auth).
+- Puzzle input / page files on disk, fetch-once (see Caching).
+- Any non-ambiguous command prefix (`cal`, `re`, `su`, ...) like `aoc-cli`.
+- Exit codes: 0 success, 1 runtime errors (network/HTTP/locked/no
+  session), 2 bad command line.
 
 ## Auth handling
 
-- Session cookie is read from `~/.adventofcode.session` if present, else
-  from the `ADVENT_OF_CODE_SESSION` environment variable.
+Session sources in `aoc-cli` README precedence order (first non-blank wins):
+
+1. `--session-file <PATH>` contents,
+2. `ADVENT_OF_CODE_SESSION` environment variable,
+3. `~/.adventofcode.session`,
+4. config-dir `adventofcode.session` (`$XDG_CONFIG_HOME` or `~/.config`).
+
 - The cookie is used only to authenticate requests to `adventofcode.com`.
 - **Never log the cookie, never echo it, never commit it.** `.gitignore`
   already covers `.adventofcode.session`, `*.session`, and `.env`.
-- Commands that do not need auth (e.g. initial `calendar` test) must work
-  without a session present.
+- Commands that do not need auth must work without a session: `calendar`
+  (stars hidden, see above) and `read` (public puzzle pages). This is a
+  deliberate divergence — `aoc-cli` demands a session for every command.
+  `download` (input), `submit`, and `private-leaderboard` refuse to run
+  without one, before any network traffic.
 
 ## Caching layout
 
-Planned, to be finalized once Blood's file-IO story is known:
+Final (mirrors `aoc-cli` defaults rather than the earlier `cache/` sketch):
 
-- Puzzle inputs and descriptions cached per year/day, fetch-once.
-- Cache directories are gitignored (`inputs/`, `cache/` — see `.gitignore`).
-- A cached entry is reused instead of re-requesting from
-  `adventofcode.com`.
+- Puzzle description: `puzzle.md` in the working directory (`-p` path).
+- Puzzle input: `input` in the working directory (`-i` path).
+- Both fetch-once: existing files are reused with no re-request unless
+  `--overwrite`. `read` prints the local puzzle file when present.
+- `calendar` is always fetched live (stars change); nothing is cached.
+- `.gitignore` still covers `inputs/` and `cache/` for per-project layouts
+  chosen by users via `-i`/`-p`.
+
+Known limit: default-day inference assumes the classic 25-day event. The
+2026 event has 12 days, so a bare `baoc` in late December 2026 resolves
+to day 22 and 404s — pass `-d` explicitly there (`aoc-cli` probes the
+site; `baoc` does not yet).
 
 ## AoC etiquette
 
@@ -96,18 +143,18 @@ Planned, to be finalized once Blood's file-IO story is known:
 
 ## Unblock criteria
 
-No implementation until **all** of the following hold:
+Met on 2026-12-22 against Blood 0.0.19 (`anomalyco/blood`, blood-lang.org):
 
-1. The Blood compiler + standard library source has been released
-   (`anomalyco/blood` is a public placeholder as of Dec 12, 2026; source
-   expected the week of Dec 14, 2026).
-2. The Blood compiler builds a hello-world on macOS using the real
-   toolchain (real syntax, real build/run path — not invented syntax).
-3. The stdlib story is known: file I/O + HTTP client coverage, **or** a
-   decision to shell out / use FFI for the pieces the stdlib does not
-   cover — to be decided from the real release.
-4. The real Blood syntax/stdlib/docs have landed and been read through
-   for the parts `baoc` needs (CLI args, files, HTTP, env vars, exit
-   codes).
+1. ✅ Released: installer verified (SHA-256 checked) to `~/.blood`, `blood 0.0.19`.
+2. ✅ Hello-world (`blood new`) passes `blood test` / `blood run` / `blood build`
+   natively on this Linux x86-64 box (Clang 16+; verified with system
+   Clang 23.1.5 + LLD).
+3. ✅ Stdlib story known: `std.sys.Fs` file I/O, `std.sys.Env` env vars,
+   `std.os.args()` CLI args, and `pkg/http` (`http.ClientFetch`, HTTPS via
+   `pkg/tls`) cover everything `baoc` needs — no shell-out/FFI required.
+   Caveat: Blood TLS/crypto are pre-alpha and unaudited upstream.
+4. ✅ Syntax/stdlib read for the needed parts: effects (`needs`/`provide`),
+   ownership (`mut`/`move`, views), `@derive`, test stubs
+   (`http.Client.Stub`, `std.sys.MemFs`), exit codes via `main() -> u8`.
 
-Until then: scaffold/spec only, no `.blood` source files.
+Implementation started the same day (Phase 1 + `calendar`, Phase 2).

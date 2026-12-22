@@ -1,0 +1,30 @@
+/// Leaderboard decode/render tests against a fixture document shaped
+/// like AoC’s private-leaderboard JSON.
+namespace baoc
+
+priv const LEADERBOARD_JSON: str = r#"{"event":"2024","owner_id":999,"members":{"111":{"name":"Alice","stars":3,"local_score":100,"completion_day_level":{"1":{"get_star_ts":11,"star_index":2},"2":{"get_star_ts":22,"star_index":1}}},"222":{"name":null,"stars":2,"local_score":50,"completion_day_level":{"1":{"get_star_ts":33,"star_index":2}}},"333":{"name":"Bob","stars":0,"local_score":0,"completion_day_level":{}}}}"#
+
+test "leaderboard json decodes" {
+    let lb: Leaderboard = parse_leaderboard(LEADERBOARD_JSON)?
+    assert lb.event == "2024"
+    assert lb.members.len() == 3u64
+    match lb.members.get_cloned("222") {
+        Option.Some(member) => assert member.name is .None && member.local_score == 50u64,
+        Option.None => assert false,
+    }
+}
+
+test "leaderboard rendering is golden" {
+    let lb: Leaderboard = parse_leaderboard(LEADERBOARD_JSON)?
+    let expected: str = "Private leaderboard of me & my friends for Advent of Code 2024.\n\nGold * indicates the user got both stars for that day,\nsilver * means just the first star, and a gray dot (.) means none.\n\n          \n        12\n 1) 100 **        Alice\n 2)  50 *.        (anonymous)\n 3)   0 ..        Bob\n"
+    assert render_leaderboard(lb) == expected
+}
+
+test "leaderboard ties break by name" {
+    let json_text: str = "{\"event\":\"2025\",\"owner_id\":1,\"members\":{\"1\":{\"name\":\"Zed\",\"stars\":0,\"local_score\":5,\"completion_day_level\":{}},\"2\":{\"name\":\"Ann\",\"stars\":0,\"local_score\":5,\"completion_day_level\":{}}}}"
+    let lb: Leaderboard = parse_leaderboard(json_text)?
+    let lines: Vec<str> = render_leaderboard(lb).lines()
+    assert lines.len() == 9u64
+    assert lines[7u64].contains("Ann")
+    assert lines[8u64].contains("Zed")
+}

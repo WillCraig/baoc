@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <strong>Status: BLOCKED</strong> on the Blood compiler/stdlib release — expected week of Dec 14, 2026 · <a href="https://github.com/WillCraig/baoc/issues/1">issue #1</a>
+  <strong>Status: in development</strong> — Blood 0.0.19 released; Phase 1 skeleton + <code>baoc calendar</code> implemented and tested · <a href="https://github.com/WillCraig/baoc/issues/1">issue #1</a>
 </p>
 
 <hr>
@@ -25,15 +25,55 @@ Anomaly.
 Follows the Blood tools naming pattern (`bgrep`, `bfd`, `bdu`, `bjq`, `bawk`)
 — so `baoc`: **b**lood **a**dvent **o**f **c**ode.
 
-## Status: BLOCKED / waiting
+## Status: in development
 
-The Blood compiler + standard library source has **not been released yet**
-(public placeholder repo as of Dec 12, 2026; source expected the week of
-Dec 14, 2026).
+Blood has been released ([blood-lang.org](https://blood-lang.org),
+[`anomalyco/blood`](https://github.com/anomalyco/blood)). The unblock
+criteria in [`SPEC.md`](SPEC.md#unblock-criteria) are met: Blood 0.0.19
+installs cleanly, the `bgrep`/`bfd`-style first-party apps confirm the
+toolchain shape, and
+`pkg/http` covers the HTTPS client `baoc` needs (TLS is pre-alpha/unaudited
+upstream — fine for a personal AoC tool, flagged in `SPEC.md`).
 
-No implementation until the real syntax / stdlib / docs land. This repo
-currently contains only planning/scaffold documents (`SPEC.md`,
-`docs/ROADMAP.md`) — deliberately no source files with invented Blood syntax.
+All commands are implemented (Phases 1–5 of
+[`docs/ROADMAP.md`](docs/ROADMAP.md)):
+
+- `baoc read` (default command) — prints today's puzzle: local
+  `puzzle.md` when present, else the public puzzle page fetched once and
+  converted to markdown/terminal text (headings, emphasis, code, link
+  footnotes), wrapped to `--width`/terminal.
+- `baoc download` — saves `puzzle.md` + `input` for a day/year,
+  fetch-once: existing files are kept without any network request unless
+  `--overwrite`. `--input-only`/`--puzzle-only`, `-i`/`-p` paths.
+- `baoc submit <1|2> <answer>` — one POST, prints AoC's verdict.
+- `baoc calendar [--year Y]` — live calendar page, per-day stars + totals.
+  Without a session it hides stars (the public page marks every unlocked
+  day complete) and says so.
+- `baoc private-leaderboard <id>` — score-sorted table from AoC's JSON.
+- Command prefixes abbreviate like `aoc-cli` (`baoc cal`, `baoc re`, …);
+  locked puzzles are refused before any fetch; defaults infer the last
+  unlocked day and the current/last event year.
+
+## Building
+
+Requires the Blood toolchain (0.0.19 verified) and Clang 16+ on `PATH`
+(or `BLOOD_CC=/path/to/clang`) for native builds:
+
+```sh
+curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh &&
+  sh install.sh
+export PATH="$HOME/.blood/bin:$PATH"
+
+blood test                 # 52 tests (native; fetch tests need native)
+blood check                # type/ownership check
+blood build -o baoc        # native binary
+./baoc calendar --year 2024
+./baoc --help
+```
+
+> Verified on this dev box with system Clang 23.1.5 + LLD (`pacman -S
+> clang lld` on Arch). Earlier builds, before Clang was installed, used a
+> local Zig `zig cc` shim translating Blood's Clang flags; not committed.
 
 ## Clean-room rule
 
@@ -49,7 +89,7 @@ See [`SPEC.md`](SPEC.md) for the full clean-room spec and unblock criteria.
 - Include a proper `User-Agent` with contact info on every request.
 - Never commit a session cookie (see `.gitignore`).
 
-## Planned command surface
+## Command surface
 
 Mirroring `aoc-cli`:
 

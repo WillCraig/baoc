@@ -1,0 +1,16 @@
+/// `baoc`: a clean-room reimplementation of the Advent of Code CLI
+/// (`scarvalhojr/aoc-cli`) in Blood. Read puzzles, download input,
+/// submit answers, show your calendar — fetch once, cache locally.
+Package {
+    name: "baoc"
+    version: "0.1.0"
+    entry: "baoc.main"
+    deps: [
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] },
+    ]
+    grants: [
+        Grant { via: ["http", "schedule"], caps: [.Clock] }
+        Grant { via: ["http", "tls"], caps: [.Fs] }
+        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
+    ]
+}

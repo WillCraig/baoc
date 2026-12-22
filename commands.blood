@@ -1,0 +1,132 @@
+/// Command implementations behind `main`’s dispatch. Each takes the
+/// already-resolved puzzle coordinate (`year`/`day`), the loaded session
+/// (when any source yielded one), and — where text is wrapped — the
+/// resolved width, so tests drive them under `MemFs` + `http.Client.Stub`
+/// with no clock, terminal, or network involved. Return value is the
+/// process exit code; transport/IO failures propagate to `main`’s catch.
+namespace baoc
+
+fn info(opts: Options, text: str) needs { std.sys.Stdio } {
+    if !opts.quiet {
+        std.sys.Stdio.eprintln(text)
+    }
+}
+
+fn needs_session(what: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("baoc: $what needs a session — set $$ADVENT_OF_CODE_SESSION or create ~/.adventofcode.session")
+    1u8
+}
+
+fn ensure_parent(path: str) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    let parent: Option<str> = try {
+        Option.Some(std.path.parent(path)?)
+    } catch {
+        NotFound { .. } => Option.None
+    }
+    match parent {
+        Option.Some(p) => {
+            if !p.is_empty() {
+                std.sys.Fs.make_dir_all(p)?
+            }
+        },
+        Option.None => (),
+    }
+}
+
+fn path_exists(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.exists(path)?
+}
+
+/// Saves `text` to `path` (making parent directories), reporting like
+/// `aoc download` does. Callers check existence first to stay fetch-once;
+/// this re-check keeps a race from clobbering without `--overwrite`.
+fn save_file(opts: Options, path: str, text: str, what: str) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if path_exists(path)? && !opts.overwrite {
+        info(opts, "baoc: $path already exists, skipping (use --overwrite to replace)")
+        return false
+    }
+    ensure_parent(path)?
+    std.sys.write_text(path, text)?
+    info(opts, "baoc: saved $what to '$path'")
+    true
+}
+
+/// `baoc download`: save the puzzle description (`puzzle.md` by default)
+/// and/or the input (`input` by default). Files that already exist are
+/// kept without any network request unless `--overwrite` is given.
+/// Input requires a session; the puzzle page itself is public.
+pub fn run_download(opts: Options, year: u64, day: u64, session: Option<str>, width: u64) -> u8 needs { http.Client, std.sys.Fs, std.sys.Stdio } fails { http.ClientError, http.InvalidHeader, FetchFault, std.sys.IoError } {
+    let want_puzzle: bool = !opts.input_only
+    let want_input: bool = !opts.puzzle_only
+    let rc: u8 = 0u8
+    if want_puzzle {
+        if path_exists(opts.puzzle_file)? && !opts.overwrite {
+            info(opts, "baoc: ${opts.puzzle_file} already exists, skipping (use --overwrite to replace)")
+        } else {
+            let html: str = fetch_puzzle_html(year, day, session)?
+            let text: str = wrap_text(html_to_markdown(html, opts.show_markup), width)
+            let _saved: bool = save_file(opts, opts.puzzle_file, text, "puzzle description")?
+        }
+    }
+    if want_input {
+        if path_exists(opts.input_file)? && !opts.overwrite {
+            info(opts, "baoc: ${opts.input_file} already exists, skipping (use --overwrite to replace)")
+        } else {
+            match session {
+                Option.None => return needs_session("downloading input"),
+                Option.Some(token) => {
+                    let text: str = fetch_input(year, day, Option.Some(token.clone()))?
+                    let _saved: bool = save_file(opts, opts.input_file, text, "puzzle input")?
+                },
+            }
+        }
+    }
+    rc
+}
+
+/// `baoc read` (also the default command): print the puzzle description.
+/// A local puzzle file wins (fetch-once: `download` first, then read
+/// offline); otherwise the public puzzle page is fetched and converted.
+pub fn run_read(opts: Options, year: u64, day: u64, session: Option<str>, width: u64) -> u8 needs { http.Client, std.sys.Fs, std.sys.Stdio } fails { http.ClientError, http.InvalidHeader, FetchFault, std.sys.IoError, std.Malformed } {
+    if path_exists(opts.puzzle_file)? {
+        let text: str = std.sys.Fs.read_text(opts.puzzle_file)?
+        std.sys.Stdio.write_out(wrap_text(text, width))?
+        return 0u8
+    }
+    let html: str = fetch_puzzle_html(year, day, session)?
+    std.sys.Stdio.write_out(wrap_text(html_to_markdown(html, opts.show_markup), width))?
+    0u8
+}
+
+/// `baoc submit <part> <answer>`: one POST, verdict printed. Requires a
+/// session; a wrong answer is still a successful submission (exit 0),
+/// matching `aoc submit` printing the verdict either way.
+pub fn run_submit(opts: Options, year: u64, day: u64, part: u64, answer: str, session: Option<str>) -> u8 needs { http.Client, std.sys.Stdio } fails { http.ClientError, http.InvalidHeader, FetchFault, std.sys.IoError } {
+    match session {
+        Option.None => needs_session("submitting an answer"),
+        Option.Some(token) => {
+            let html: str = submit_answer(year, day, part, answer, Option.Some(token.clone()))?
+            match extract_verdict(html) {
+                Option.Some(verdict) => {
+                    std.sys.Stdio.write_out(verdict)?
+                    0u8
+                },
+                Option.None => fail FetchFault.Unexpected,
+            }
+        },
+    }
+}
+
+/// `baoc private-leaderboard <id>`: fetch the JSON and print the table.
+/// Requires a session.
+pub fn run_leaderboard(opts: Options, id: str, session: Option<str>) -> u8 needs { http.Client, std.sys.Stdio } fails { http.ClientError, http.InvalidHeader, FetchFault, std.sys.IoError, std.json.Bad } {
+    match session {
+        Option.None => needs_session("showing a private leaderboard"),
+        Option.Some(token) => {
+            let json_text: str = fetch_leaderboard_json(id, Option.Some(token.clone()))?
+            let lb: Leaderboard = parse_leaderboard(json_text)?
+            std.sys.Stdio.write_out(render_leaderboard(lb))?
+            0u8
+        },
+    }
+}

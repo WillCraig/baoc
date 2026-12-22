@@ -1,0 +1,184 @@
+/// Private leaderboard: decode AoC’s leaderboard JSON and render the
+/// table `aoc private-leaderboard` prints (score-sorted rows with one
+/// character per day). Pure rendering over the decoded document.
+namespace baoc
+
+/// One day’s progress for a member in the leaderboard JSON.
+@derive(std.Json, std.Eq, Copy)
+pub struct DayLevel {
+    pub get_star_ts: u64,
+    pub star_index: u64,
+}
+
+/// One leaderboard member. `name` is absent for anonymous members.
+@derive(std.Json, std.Eq)
+pub struct Member {
+    pub name: Option<str>,
+    pub stars: u64,
+    pub local_score: u64,
+    pub completion_day_level: Map<str, DayLevel>,
+}
+
+/// The leaderboard JSON document (`/leaderboard/private/view/<id>.json`).
+@derive(std.Json, std.Eq)
+pub struct Leaderboard {
+    pub event: str,
+    pub owner_id: u64,
+    pub members: Map<str, Member>,
+}
+
+/// Decodes a leaderboard JSON document.
+pub fn parse_leaderboard(json_text: str) -> Leaderboard fails { std.json.Bad } {
+    std.json.decode<Leaderboard>(json_text)?
+}
+
+priv struct Row {
+    pub name: str,
+    pub score: u64,
+    pub day_stars: Vec<u64>,
+}
+
+fn digits(n: u64) -> u64 {
+    let count: u64 = 1u64
+    loop (k: u64 = n) {
+        if k < 10u64 { break count }
+        count += 1u64
+        continue(k / 10u64)
+    }
+}
+
+fn left_pad(num: u64, width: u64) -> str {
+    let s: str = "$num"
+    let out: str = ""
+    for _ in s.len()..width {
+        out.push(" ")
+    }
+    out.push(s)
+    out
+}
+
+fn spaces(count: u64) -> str {
+    let out: str = ""
+    for _ in 0..count {
+        out.push(" ")
+    }
+    out
+}
+
+fn parse_day_key(key: str) -> u64 {
+    try {
+        std.num.parse_u64(key)?
+    } catch {
+        std.Malformed { .. } => 0u64,
+        std.Overflow { .. } => 0u64,
+    }
+}
+
+/// Renders the leaderboard exactly in `aoc private-leaderboard`’s shape:
+///
+/// ```text
+/// Private leaderboard of me & my friends for Advent of Code 2024.
+///
+/// Gold * indicates the user got both stars for that day,
+/// silver * means just the first star, and a gray dot (.) means none.
+///
+///                  1111111111
+///         12345678901234567890
+///  1) 274 **********            Emery Zboncak
+/// ```
+///
+/// (In a terminal the two `*` kinds are gold vs silver; as plain text both
+/// render `*`, matching aoc-cli’s piped output.)
+pub fn render_leaderboard(lb: Leaderboard) -> str {
+    let ndays: u64 = 0u64
+    let rows: Vec<Row> = []
+    let keys: [str] = lb.members.keys_view()
+    for i in 0..keys.len() {
+        match lb.members.get_cloned(keys[i]) {
+            Option.Some(member) => {
+                let day_keys: [str] = member.completion_day_level.keys_view()
+                for j in 0..day_keys.len() {
+                    let d: u64 = parse_day_key(day_keys[j])
+                    if d > ndays {
+                        ndays = d
+                    }
+                }
+            },
+            Option.None => (),
+        }
+    }
+    if ndays == 0u64 {
+        ndays = 25u64
+    }
+    for i in 0..keys.len() {
+        match lb.members.get_cloned(keys[i]) {
+            Option.Some(member) => {
+                let day_stars: Vec<u64> = []
+                for d in 1..ndays + 1u64 {
+                    let key: str = "$d"
+                    let stars: u64 = match member.completion_day_level.get_cloned(key) {
+                        Option.Some(level) => level.star_index,
+                        Option.None => 0u64,
+                    }
+                    day_stars.push(stars)
+                }
+                let name: str = match member.name {
+                    Option.Some(n) => n.clone(),
+                    Option.None => "(anonymous)",
+                }
+                rows.push(Row { name, score: member.local_score, day_stars })
+            },
+            Option.None => (),
+        }
+    }
+    rows.sort_by(|a: Row, b: Row| -> std.Ordering {
+        if a.score != b.score {
+            b.score.cmp(a.score)
+        } else {
+            a.name.cmp(b.name)
+        }
+    })
+    let rank_w: u64 = if digits(rows.len()) < 2u64 { 2u64 } else { digits(rows.len()) }
+    let max_score: u64 = if rows.is_empty() { 0u64 } else { rows[0u64].score }
+    let score_w: u64 = digits(max_score)
+    let prefix: u64 = rank_w + 2u64 + score_w + 1u64
+    let out: str = ""
+    if lb.event.is_empty() {
+        out.push("Private leaderboard of me & my friends.\n")
+    } else {
+        out.push("Private leaderboard of me & my friends for Advent of Code ${lb.event}.\n")
+    }
+    out.push("\nGold * indicates the user got both stars for that day,\nsilver * means just the first star, and a gray dot (.) means none.\n")
+    out.push("\n")
+    out.push(spaces(prefix))
+    for d in 1..ndays + 1u64 {
+        if d >= 10u64 {
+            out.push("${d / 10u64}")
+        } else {
+            out.push(" ")
+        }
+    }
+    out.push("\n")
+    out.push(spaces(prefix))
+    for d in 1..ndays + 1u64 {
+        out.push("${d % 10u64}")
+    }
+    out.push("\n")
+    for i in 0..rows.len() {
+        out.push(left_pad(i + 1u64, rank_w))
+        out.push(") ")
+        out.push(left_pad(rows[i].score, score_w))
+        out.push(" ")
+        for d in 0..ndays {
+            if rows[i].day_stars[d] >= 1u64 {
+                out.push("*")
+            } else {
+                out.push(".")
+            }
+        }
+        out.push("        ")
+        out.push(rows[i].name)
+        out.push("\n")
+    }
+    out
+}

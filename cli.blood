@@ -1,0 +1,268 @@
+/// Command-line parsing for `baoc`, mirroring `aoc-cli`'s documented surface
+/// (its `--help` output, not its source). Pure: no I/O, so every rejection is
+/// unit-tested without a terminal.
+namespace baoc
+
+/// The subcommand `baoc` will run. `read` is `aoc-cli`'s default command;
+/// `baoc` keeps that default in the parser and reports it as not yet
+/// implemented until the download/read slice lands.
+@derive(std.Eq, std.Show)
+pub enum Command {
+    Calendar,
+    Download,
+    Read,
+    Submit { part: u64, answer: str },
+    PrivateLeaderboard { id: str },
+    Help,
+    Version,
+}
+
+/// Parsed command line. Unset numeric/string options keep `aoc-cli`'s
+/// defaults downstream (`width: 0` means terminal width, resolved later).
+@derive(std.Eq, std.Show)
+pub struct Options {
+    pub command: Option<Command>,
+    pub year: Option<u64> = Option.None,
+    pub day: Option<u64> = Option.None,
+    pub session_file: Option<str> = Option.None,
+    pub width: u64 = 0u64,
+    pub overwrite: bool = false,
+    pub input_only: bool = false,
+    pub puzzle_only: bool = false,
+    pub show_markup: bool = false,
+    pub quiet: bool = false,
+    pub debug: bool = false,
+    pub input_file: str = "input",
+    pub puzzle_file: str = "puzzle.md",
+}
+
+/// Why parsing refused the command line: bare `Usage` asks for the usage text,
+/// `Message` carries a sentence already worded for the reader.
+pub enum CliFault {
+    Usage,
+    Message { text: str },
+}
+
+fn parse_num(flag: str, text: str) -> u64 fails { CliFault } {
+    try {
+        std.num.parse_u64(text)?
+    } catch {
+        std.Malformed { .. } => fail CliFault.Message { text: "bad value for $flag: $text" },
+        std.Overflow { .. } => fail CliFault.Message { text: "value for $flag is too large: $text" },
+    }
+}
+
+fn check_day(day: u64) -> u64 fails { CliFault } {
+    if day < 1u64 || day > 25u64 {
+        fail CliFault.Message { text: "day must be between 1 and 25: $day" }
+    }
+    day
+}
+
+fn check_year(year: u64) -> u64 fails { CliFault } {
+    if year < 2015u64 {
+        fail CliFault.Message { text: "year must be 2015 or later: $year" }
+    }
+    year
+}
+
+/// Byte index of the first `=` in `tok`, if any. Byte scan on purpose: flag
+/// spellings are ASCII, and this stays clear of UTF-8 boundary traps.
+fn eq_at(tok: str) -> Option<u64> {
+    let b: [u8] = tok
+    loop (i: u64 = 0u64) {
+        if i >= b.len() { break Option.None }
+        if b[i] == '=' { break Option.Some(i) }
+        continue(i + 1u64)
+    }
+}
+
+/// Canonical command name for a typed command word, or `None`. Like
+/// `aoc-cli`, any non-ambiguous prefix works (`r`, `re`, `rea`, `read`);
+/// every command here starts with a different letter, so any prefix of
+/// length ≥ 1 is unambiguous. Full names and the single-letter aliases
+/// (`c`, `d`, `s`, `p`) are just prefixes of themselves.
+fn command_name_for(tok: str) -> Option<str> {
+    if tok.is_empty() { return Option.None }
+    let names: [str] = ["calendar", "download", "read", "submit", "private-leaderboard", "help"]
+    for name in names {
+        if name.starts_with(tok) { return Option.Some(name.clone()) }
+    }
+    Option.None
+}
+
+fn is_option_token(tok: str) -> bool {
+    tok.len() > 1u64 && tok.starts_with("-")
+}
+
+/// Applies one value-taking option (`--day`, `-y`, ...) to `opts`.
+/// `value` borrows from the token being matched, so callers parse or clone
+/// it before the token dies; numeric options are parsed here, string
+/// options are cloned into `opts`.
+fn apply_value(move opts: Options, name: str, move value: str) -> Options fails { CliFault } {
+    match name {
+        "--day" => opts.day = Option.Some(check_day(parse_num("--day", value)?)?),
+        "--year" => opts.year = Option.Some(check_year(parse_num("--year", value)?)?),
+        "--width" => opts.width = parse_num("--width", value)?,
+        "--session-file" => opts.session_file = Option.Some(value),
+        "--input-file" => opts.input_file = value,
+        "--puzzle-file" => opts.puzzle_file = value,
+        _ => fail CliFault.Message { text: "unknown option $name" },
+    }
+    opts
+}
+
+fn is_long_value_name(tok: str) -> bool {
+    match tok {
+        "--day" => true,
+        "--year" => true,
+        "--width" => true,
+        "--session-file" => true,
+        "--input-file" => true,
+        "--puzzle-file" => true,
+        _ => false,
+    }
+}
+
+fn short_name(c: u8) -> str {
+    match c {
+        100u8 => "--day",
+        121u8 => "--year",
+        115u8 => "--session-file",
+        119u8 => "--width",
+        105u8 => "--input-file",
+        112u8 => "--puzzle-file",
+        _ => "",
+    }
+}
+
+/// Parses `args` (already stripped of the program name, as `std.os.args()`
+/// returns) into `Options`. Options may appear before or after the
+/// subcommand, mirroring `aoc-cli`'s single global option block.
+pub fn parse_args(args: [str]) -> Options fails { CliFault } {
+    let opts: Options = Options { command: Option.None }
+    let command_name: str = ""
+    let positionals: Vec<str> = []
+    let after_dashdash: bool = false
+    loop (i: u64 = 0u64) {
+        if i >= args.len() { break opts }
+        let tok = args[i]
+        if after_dashdash || !is_option_token(tok) {
+            if command_name.is_empty() {
+                match command_name_for(tok) {
+                    Option.Some(name) => command_name = name,
+                    Option.None => fail CliFault.Message { text: "unknown command $tok; try `baoc --help`" },
+                }
+            } else {
+                positionals.push(tok.clone())
+            }
+            continue(i + 1u64)
+        }
+        if tok == "--" {
+            after_dashdash = true
+            continue(i + 1u64)
+        }
+        if tok == "-h" || tok == "--help" {
+            command_name = "help"
+            continue(i + 1u64)
+        }
+        if tok == "-V" || tok == "--version" {
+            command_name = "version"
+            continue(i + 1u64)
+        }
+        if tok == "-o" || tok == "--overwrite" {
+            opts.overwrite = true
+            continue(i + 1u64)
+        }
+        if tok == "-I" || tok == "--input-only" {
+            opts.input_only = true
+            continue(i + 1u64)
+        }
+        if tok == "-P" || tok == "--puzzle-only" {
+            opts.puzzle_only = true
+            continue(i + 1u64)
+        }
+        if tok == "-m" || tok == "--show-html-markup" {
+            opts.show_markup = true
+            continue(i + 1u64)
+        }
+        if tok == "-q" || tok == "--quiet" {
+            opts.quiet = true
+            continue(i + 1u64)
+        }
+        if tok == "--debug" {
+            opts.debug = true
+            continue(i + 1u64)
+        }
+        if is_long_value_name(tok) {
+            if i + 1u64 >= args.len() {
+                fail CliFault.Message { text: "option $tok needs a value" }
+            }
+            opts = apply_value(opts, tok, args[i + 1u64].clone())?
+            continue(i + 2u64)
+        }
+        match eq_at(tok) {
+            Option.Some(at) => {
+                let name = tok[0u64..at]
+                let value = tok[at + 1u64..tok.len()]
+                opts = apply_value(opts, name, value.clone())?
+                continue(i + 1u64)
+            },
+            Option.None => (),
+        }
+        if tok.starts_with("--") {
+            fail CliFault.Message { text: "unknown option $tok; try `baoc --help`" }
+        }
+        let b: [u8] = tok
+        if b.len() == 2u64 {
+            let name: str = short_name(b[1u64])
+            if name.is_empty() {
+                fail CliFault.Message { text: "unknown option $tok; try `baoc --help`" }
+            }
+            if i + 1u64 >= args.len() {
+                fail CliFault.Message { text: "option $tok needs a value" }
+            }
+            opts = apply_value(opts, name, args[i + 1u64].clone())?
+            continue(i + 2u64)
+        }
+        let name: str = short_name(b[1u64])
+        if name.is_empty() {
+            fail CliFault.Message { text: "unknown option $tok; try `baoc --help`" }
+        }
+        opts = apply_value(opts, name, tok[2u64..tok.len()].clone())?
+        continue(i + 1u64)
+    }
+    finish(opts, command_name, positionals)?
+}
+
+fn finish(move opts: Options, command_name: str, positionals: Vec<str>) -> Options fails { CliFault } {
+    if positionals.len() > 0u64 && command_name != "submit" && command_name != "private-leaderboard" {
+        fail CliFault.Message { text: "unexpected argument ${positionals[0u64]}; try `baoc --help`" }
+    }
+    match command_name {
+        "" => opts.command = Option.None,
+        "help" => opts.command = Option.Some(Command.Help),
+        "version" => opts.command = Option.Some(Command.Version),
+        "calendar" => opts.command = Option.Some(Command.Calendar),
+        "download" => opts.command = Option.Some(Command.Download),
+        "read" => opts.command = Option.Some(Command.Read),
+        "submit" => {
+            if positionals.len() != 2u64 {
+                fail CliFault.Message { text: "submit needs a part and an answer: `baoc submit <1|2> <answer>`" }
+            }
+            let part: u64 = parse_num("part", positionals[0u64])?
+            if part != 1u64 && part != 2u64 {
+                fail CliFault.Message { text: "part must be 1 or 2: $part" }
+            }
+            opts.command = Option.Some(Command.Submit { part, answer: positionals[1u64].clone() })
+        },
+        "private-leaderboard" => {
+            if positionals.len() != 1u64 {
+                fail CliFault.Message { text: "private-leaderboard needs an id: `baoc private-leaderboard <id>`" }
+            }
+            opts.command = Option.Some(Command.PrivateLeaderboard { id: positionals[0u64].clone() })
+        },
+        _ => fail CliFault.Message { text: "unknown command $command_name" },
+    }
+    opts
+}

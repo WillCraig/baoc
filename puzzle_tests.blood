@@ -1,0 +1,64 @@
+/// Converter/wrap/verdict tests against fixtures shaped like the live
+/// adventofcode.com puzzle pages.
+namespace baoc
+
+priv const PAGE: str = r#"<html><head><title>junk</title></head><body><header>nav junk</header><main>
+<h2>--- Day 1: Test Puzzle ---</h2>
+<article class="day-desc"><p>First <em>paragraph</em> with a <a href="/2024/day/1#part2">link</a> &amp; entity &lt;tag&gt;.</p>
+<p>Use <code>foo()</code> now.</p>
+<ul><li>one</li><li>two</li></ul>
+<pre>code line1
+line2 <span>x</span></pre>
+</article>
+<h2>--- Part Two ---</h2>
+<article class="day-desc"><p>Second part.</p></article>
+</main><footer>junk</footer></body></html>"#
+
+test "html_to_markdown converts a puzzle page" {
+    let expected: str = "## --- Day 1: Test Puzzle ---\n\nFirst _paragraph_ with a [link][1] & entity <tag>.\n\nUse `foo()` now.\n\n- one\n- two\n\n    code line1\n    line2 x\n\n## --- Part Two ---\n\nSecond part.\n\n[1] /2024/day/1#part2\n"
+    assert html_to_markdown(PAGE, false) == expected
+}
+
+test "show_markup passes article html through raw" {
+    let out: str = html_to_markdown(PAGE, true)
+    assert out.contains("<p>First <em>paragraph</em>")
+    assert !out.contains("## --- Day 1")
+    assert !out.contains("nav junk")
+}
+
+test "entities and whitespace collapse in prose" {
+    let out: str = html_to_markdown("<main><article><p>a\n   b\t&amp;  c &quot;q&quot; &#39;s&#39;</p></article></main>", false)
+    assert out == "a b & c \"q\" 's'\n"
+}
+
+test "wrap_text wraps prose but spares code and footnotes" {
+    let text: str = "one two three four five six\n\n    code stays here ok\n[1] /some/rather/long/url\n"
+    let expected: str = "one two three four\nfive six\n\n    code stays here ok\n[1] /some/rather/long/url\n"
+    assert wrap_text(text, 20u64) == expected
+}
+
+test "wrap_text width zero is identity" {
+    let text: str = "anything at all\n"
+    assert wrap_text(text, 0u64) == text
+}
+
+test "extract_verdict finds the right-answer article" {
+    let page: str = "<main><article><p>That's the right answer! You are one gold star closer to saving your vacation. <a href=\"/2024/day/1#part2\">[Continue to Part Two]</a></p></article><article class=\"day-desc\"><p>Story text.</p></article></main>"
+    match extract_verdict(page) {
+        Option.Some(v) => {
+            assert v.starts_with("That's the right answer!")
+            assert v.contains("[[Continue to Part Two]][1]")
+            assert v.contains("[1] /2024/day/1#part2")
+        },
+        Option.None => assert false,
+    }
+}
+
+test "extract_verdict finds wrong answers and misses story pages" {
+    let wrong: str = "<main><article><p>That's not the right answer; your answer was too high.</p></article></main>"
+    match extract_verdict(wrong) {
+        Option.Some(v) => assert v.starts_with("That's not the right answer"),
+        Option.None => assert false,
+    }
+    assert extract_verdict(PAGE) is .None
+}
