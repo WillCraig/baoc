@@ -9,6 +9,12 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/WillCraig/baoc/releases/latest"><img src="https://img.shields.io/github/v/release/WillCraig/baoc?label=release" alt="latest release"></a>
+  <a href="https://blood-lang.org"><img src="https://img.shields.io/badge/Blood-0.0.19-E03131" alt="built with Blood 0.0.19"></a>
+  <a href="https://github.com/WillCraig/baoc/issues"><img src="https://img.shields.io/github/issues/WillCraig/baoc" alt="open issues"></a>
+</p>
+
+<p align="center">
   <strong>Status: in development</strong> — Blood 0.0.19 released; Phase 1 skeleton + <code>baoc calendar</code> implemented and tested · <a href="https://github.com/WillCraig/baoc/issues/1">issue #1</a>
 </p>
 
