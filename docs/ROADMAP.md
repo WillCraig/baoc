@@ -4,32 +4,37 @@ Clean-room reimplementation of `scarvalhojr/aoc-cli` in Blood.
 See [`../SPEC.md`](../SPEC.md) for goal, non-goals, command surface, auth,
 caching, and unblock criteria.
 
-## Phase 0 — Wait for Blood release + syntax rundown
+## Phase 0 — Wait for Blood release + syntax rundown ✅
 
-- Blood compiler + standard library source has not been released yet
-  (`anomalyco/blood` is a public placeholder as of Dec 12, 2026; source
-  expected the week of Dec 14, 2026).
-- Read the real syntax / stdlib / docs when they land, focusing on:
-  CLI arg parsing, file I/O, env vars, HTTP client (or FFI/shell-out
-  decision), exit codes, JSON/HTML handling if any.
-- **Blocked:** no implementation work in this phase. No invented Blood
-  syntax.
+- Blood released (blood-lang.org / `anomalyco/blood`); 0.0.19 installed
+  and verified 2026-12-22 (`blood test/run/build` hello-world green).
+- Syntax/stdlib read for the needed parts: CLI args (`std.os.args`),
+  file I/O (`std.sys.Fs`), env vars (`std.sys.Env`), HTTP (`pkg/http`
+  `ClientFetch` + `http.DnsLookup`, HTTPS via pre-alpha `pkg/tls`),
+  exit codes (`main() -> u8`). No shell-out/FFI needed.
 
-## Phase 1 — Hello-world + project/build setup
+## Phase 1 — Hello-world + project/build setup ✅
 
-- Build a hello-world with the real Blood toolchain on macOS.
-- Set up the project/build/run path from the real toolchain.
-- Verify the unblock criteria in `SPEC.md` (file I/O + HTTP client, or
-  shell-out/FFI decision).
+- `package.blood` (`baoc`, entry `baoc.main`) + `package.lock` pinning
+  `http` at Blood v0.0.19; root-level sources like `bfd`/`bgrep`.
+- Build/run path: `blood test`, `blood check`, `blood lint`,
+  `blood build -o baoc` (needs Clang 16+; local Zig shim used until
+  `clang` is installed on the dev box).
 
-## Phase 2 — `baoc calendar` (no auth needed test)
+## Phase 2 — `baoc calendar` (no auth needed test) ✅
 
-- First real command: show calendar/stars for a year.
-- Usable as a no-auth smoke test of the toolchain + HTTP path, if the
-  calendar view is reachable without a session; otherwise stub the
-  rendering against sample data first.
+- First real command: live calendar fetch + per-day stars + totals,
+  sorted by day. Works unauthenticated over HTTPS; without a session
+  the stars are hidden with a note (public page marks every unlocked
+  day complete — verified live).
+- Remaining verification: with Will's session, compare `baoc calendar`
+  stars against `aoc calendar` for the same year.
 
-## Phase 3 — `baoc download` + `baoc read` (session auth + caching)
+## Phase 3 — `baoc download` + `baoc read` (session auth + caching) ← current
+
+Session loading already exists (`aoc.blood`: env beats
+`~/.adventofcode.session`, trimmed, never logged); fetch-once caching
+under `cache/<year>/day_<DD>/` is next.
 
 - Session auth via `~/.adventofcode.session` / `ADVENT_OF_CODE_SESSION`
   (never logged, never committed).

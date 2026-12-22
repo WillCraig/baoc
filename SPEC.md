@@ -27,9 +27,16 @@ the README / `--help` surface and the Advent of Code site's own etiquette.
 
 ## Command surface
 
-Mirroring `aoc-cli`; exact flag spelling to be confirmed against aoc-cli's
-documented interface during the design issue ("Design: map aoc-cli command
-surface (clean-room)").
+Mirroring `aoc-cli` 0.12.0 as observed from its `--help` output (Dec 2026):
+global options `-d/--day`, `-y/--year`, `-s/--session-file`, `-w/--width`,
+`-o/--overwrite`, `-I/--input-only`, `-P/--puzzle-only`, `-i/--input-file`
+(default `input`), `-p/--puzzle-file` (default `puzzle.md`),
+`-m/--show-html-markup`, `-q/--quiet`, `--debug`, `-h/--help`, `-V/--version`;
+commands `calendar` (c), `download` (d), `read` (r, aoc-cli's default),
+`submit` (s) `<PART> <ANSWER>`, `private-leaderboard` (p) `<ID>`. Options may
+appear before or after the subcommand; `-y2024` and `--year=2024` spellings
+work. `baoc` with no command prints usage (exit 2) until the Phase 3 default
+`read` lands — a documented deviation from `aoc-cli`.
 
 ### `baoc read`
 
@@ -57,8 +64,14 @@ surface (clean-room)").
 ### `baoc calendar`
 
 - Show the Advent calendar for the year: days completed and stars earned.
-- `--year <YEAR>` selects the year.
+- `--year <YEAR>` selects the year; default is the current (in December) or
+  last event year.
 - No manual solving or submission; read-only view of progress.
+- Fetched live every run (stars change). Without a session the public page
+  renders both completion marks on every unlocked day (verified Dec 2026),
+  so `baoc` clears the stars and prints a “no session loaded” note instead
+  of fake totals. With a session (`~/.adventofcode.session` or env) the
+  marks are the reader’s own.
 
 ### Common options
 
@@ -79,7 +92,8 @@ surface (clean-room)").
 
 ## Caching layout
 
-Planned, to be finalized once Blood's file-IO story is known:
+Planned (Blood file I/O is `std.sys.Fs`; calendar is fetched live, puzzle
+pages/inputs fetch-once in Phase 3):
 
 - Puzzle inputs and descriptions cached per year/day, fetch-once.
 - Cache directories are gitignored (`inputs/`, `cache/` — see `.gitignore`).
@@ -96,18 +110,18 @@ Planned, to be finalized once Blood's file-IO story is known:
 
 ## Unblock criteria
 
-No implementation until **all** of the following hold:
+Met on 2026-12-22 against Blood 0.0.19 (`anomalyco/blood`, blood-lang.org):
 
-1. The Blood compiler + standard library source has been released
-   (`anomalyco/blood` is a public placeholder as of Dec 12, 2026; source
-   expected the week of Dec 14, 2026).
-2. The Blood compiler builds a hello-world on macOS using the real
-   toolchain (real syntax, real build/run path — not invented syntax).
-3. The stdlib story is known: file I/O + HTTP client coverage, **or** a
-   decision to shell out / use FFI for the pieces the stdlib does not
-   cover — to be decided from the real release.
-4. The real Blood syntax/stdlib/docs have landed and been read through
-   for the parts `baoc` needs (CLI args, files, HTTP, env vars, exit
-   codes).
+1. ✅ Released: installer verified (SHA-256 checked) to `~/.blood`, `blood 0.0.19`.
+2. ✅ Hello-world (`blood new`) passes `blood test` / `blood run` / `blood build`
+   natively on this Linux x86-64 box (Clang needed; a local Zig `zig cc` shim
+   stood in until `clang` is installed — not committed).
+3. ✅ Stdlib story known: `std.sys.Fs` file I/O, `std.sys.Env` env vars,
+   `std.os.args()` CLI args, and `pkg/http` (`http.ClientFetch`, HTTPS via
+   `pkg/tls`) cover everything `baoc` needs — no shell-out/FFI required.
+   Caveat: Blood TLS/crypto are pre-alpha and unaudited upstream.
+4. ✅ Syntax/stdlib read for the needed parts: effects (`needs`/`provide`),
+   ownership (`mut`/`move`, views), `@derive`, test stubs
+   (`http.Client.Stub`, `std.sys.MemFs`), exit codes via `main() -> u8`.
 
-Until then: scaffold/spec only, no `.blood` source files.
+Implementation started the same day (Phase 1 + `calendar`, Phase 2).
