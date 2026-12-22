@@ -22,3 +22,9 @@ __pycache__/
 
 # OS noise
 .DS_Store
+
+# Blood toolchain state (store, fetched deps)
+.blood/
+
+# Built binary
+/baoc

@@ -1,0 +1,78 @@
+/// Pure parser tests: no I/O, every `aoc-cli`-mirroring spelling pinned.
+namespace baoc
+
+fn must_parse(args: [str]) -> Options fails { CliFault } {
+    parse_args(args)?
+}
+
+test "bare invocation has no command" {
+    let opts: Options = must_parse([])?
+    assert opts.command is .None
+    assert opts.input_file == "input"
+    assert opts.puzzle_file == "puzzle.md"
+}
+
+test "calendar command and aliases" {
+    assert (must_parse(["calendar"])?).command is .Some(Command.Calendar)
+    assert (must_parse(["c"])?).command is .Some(Command.Calendar)
+}
+
+test "options may follow the subcommand" {
+    let opts: Options = must_parse(["calendar", "--year", "2024"])?
+    assert opts.year == .Some(2024u64)
+}
+
+test "options may precede the subcommand" {
+    let opts: Options = must_parse(["--year", "2023", "calendar"])?
+    assert opts.command is .Some(Command.Calendar)
+    assert opts.year == .Some(2023u64)
+}
+
+test "short, attached, and equals value spellings agree" {
+    assert (must_parse(["-y", "2024", "calendar"])?).year == .Some(2024u64)
+    assert (must_parse(["-y2024", "calendar"])?).year == .Some(2024u64)
+    assert (must_parse(["--year=2024", "calendar"])?).year == .Some(2024u64)
+    assert (must_parse(["calendar", "-d", "7"])?).day == .Some(7u64)
+}
+
+test "flag-only options stick" {
+    let opts: Options = must_parse(["download", "-I", "-o", "-q", "--debug"])?
+    assert opts.input_only && opts.overwrite && opts.quiet && opts.debug
+}
+
+test "submit carries part and answer" {
+    let opts: Options = must_parse(["submit", "2", "42"])?
+    match opts.command {
+        .Some(Command.Submit { part, answer }) => assert part == 2u64 && answer == "42",
+        _ => assert false,
+    }
+}
+
+test "help and version are commands" {
+    assert (must_parse(["--help"])?).command is .Some(Command.Help)
+    assert (must_parse(["-V"])?).command is .Some(Command.Version)
+    assert (must_parse(["read", "-h"])?).command is .Some(Command.Help)
+}
+
+test "private-leaderboard carries its id" {
+    let opts: Options = must_parse(["p", "12345"])?
+    match opts.command {
+        .Some(Command.PrivateLeaderboard { id }) => assert id == "12345",
+        _ => assert false,
+    }
+}
+
+test "rejections name the problem" {
+    let bad_day: Result<Options, CliFault> = try { .Ok(must_parse(["calendar", "-d", "26"])?) } catch { e => .Err(e) }
+    assert bad_day is .Err(CliFault.Message { text: _ })
+    let bad_year: Result<Options, CliFault> = try { .Ok(must_parse(["calendar", "-y", "20x4"])?) } catch { e => .Err(e) }
+    assert bad_year is .Err(CliFault.Message { text: _ })
+    let unknown: Result<Options, CliFault> = try { .Ok(must_parse(["--frobnicate"])?) } catch { e => .Err(e) }
+    assert unknown is .Err(CliFault.Message { text: _ })
+    let missing_value: Result<Options, CliFault> = try { .Ok(must_parse(["calendar", "--year"])?) } catch { e => .Err(e) }
+    assert missing_value is .Err(CliFault.Message { text: _ })
+    let stray: Result<Options, CliFault> = try { .Ok(must_parse(["calendar", "extra"])?) } catch { e => .Err(e) }
+    assert stray is .Err(CliFault.Message { text: _ })
+    let bad_part: Result<Options, CliFault> = try { .Ok(must_parse(["submit", "3", "x"])?) } catch { e => .Err(e) }
+    assert bad_part is .Err(CliFault.Message { text: _ })
+}

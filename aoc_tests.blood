@@ -1,0 +1,47 @@
+/// Session, default-year, and stubbed-fetch tests. Nothing here touches
+/// the network or the real environment/home directory.
+namespace baoc
+
+test "calendar url shape" {
+    assert calendar_url(2024u64) == "https://adventofcode.com/2024"
+}
+
+test "env session wins over file" {
+    assert pick_session(.Some("  env-token\n"), .Some("file-token")) == .Some("env-token")
+}
+
+test "file session is trimmed and used when env is blank" {
+    assert pick_session(.Some("   "), .Some("\nfile-token\n")) == .Some("file-token")
+    assert pick_session(.None, .Some(" file-token ")) == .Some("file-token")
+}
+
+test "no session anywhere stays none" {
+    assert pick_session(.None, .None) is .None
+    assert pick_session(.Some(""), .Some("  ")) is .None
+}
+
+test "default year follows the event calendar" {
+    assert default_year(2026i64, 12u64) == 2026u64
+    assert default_year(2026i64, 1u64) == 2025u64
+    assert default_year(2015i64, 6u64) == 2015u64
+}
+
+test "fetch_calendar parses the stubbed calendar page" {
+    let cfg: http.ClientStubConfig = http.ClientStubConfig.empty().with_route(http.StubRoute.text(http.Method.Get, http.StubMatch.Exact { path: "/2024" }, 200u16, FIXTURE))
+    provide { http.Client.Stub(move cfg) } {
+        let days: Vec<DayStars> = fetch_calendar(2024u64, .Some("sekrit"))?
+        assert days.len() == 4u64
+        assert days[0] == DayStars { day: 1u64, stars: 2u64 }
+        let reqs: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert reqs.len() == 1u64
+        assert reqs[0u64].url == "https://adventofcode.com/2024"
+    }
+}
+
+test "fetch_calendar works without a session" {
+    let cfg: http.ClientStubConfig = http.ClientStubConfig.empty().with_route(http.StubRoute.text(http.Method.Get, http.StubMatch.Exact { path: "/2025" }, 200u16, FIXTURE))
+    provide { http.Client.Stub(move cfg) } {
+        let days: Vec<DayStars> = fetch_calendar(2025u64, .None)?
+        assert total_stars(days) == 4u64
+    }
+}

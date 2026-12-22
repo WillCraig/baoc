@@ -1,0 +1,111 @@
+/// `baoc`: the Advent of Code CLI in Blood — read puzzles, download input,
+/// submit answers, show your calendar from the terminal. Fetch once, cache
+/// locally, never hammer adventofcode.com. Clean-room reimplementation of
+/// `aoc-cli` from its documented behavior; see `SPEC.md`.
+namespace baoc
+
+/// The release triple on its own: `--version` prints `baoc ` before it and
+/// the usage text derives from it, so the number is stated once.
+priv const VERSION_TRIPLE: str = "0.1.0"
+
+priv const VERSION: str = "baoc ${VERSION_TRIPLE}"
+
+priv const USAGE: str = "$VERSION — Advent of Code CLI in Blood\n\nusage: baoc [OPTIONS] [COMMAND]\n\ncommands:\n  calendar (c)              show the Advent calendar and stars for a year\n  download (d)              save the puzzle description and input to files\n  read (r)                  read the puzzle statement (aoc-cli's default command)\n  submit (s)                submit a puzzle answer: baoc submit <1|2> <answer>\n  private-leaderboard (p)   show a private leaderboard: baoc private-leaderboard <id>\n  help                      print this help\n\noptions:\n  -d, --day <DAY>            puzzle day (default: last unlocked day)\n  -y, --year <YEAR>          puzzle year (default: current or last event year)\n  -s, --session-file <PATH>  session cookie file (default: ~/.adventofcode.session,\n                             or $$ADVENT_OF_CODE_SESSION)\n  -w, --width <WIDTH>        wrap width (default: terminal width)\n  -o, --overwrite            overwrite files if they already exist\n  -I, --input-only           download puzzle input only\n  -P, --puzzle-only          download the puzzle description only\n  -i, --input-file <PATH>    where to save puzzle input (default: input)\n  -p, --puzzle-file <PATH>   where to save puzzle description (default: puzzle.md)\n  -m, --show-html-markup     show HTML markup including links\n  -q, --quiet                restrict log messages to errors only\n      --debug                enable debug logging\n  -h, --help                 this help\n  -V, --version              version\n\nWith no command, baoc prints this help for now; the aoc-cli default\n(read today's puzzle) arrives with the download/read slice.\n"
+
+fn not_implemented(command: str, phase: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("baoc: `$command` is not implemented yet ($phase); try `baoc calendar`")
+    1u8
+}
+
+fn exec(opts: Options) -> u8 needs { http.Client, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } fails { http.ClientError, http.InvalidHeader, FetchFault, std.sys.IoError } {
+    match opts.command {
+        Option.None => {
+            std.sys.Stdio.eprintln(USAGE)
+            2u8
+        },
+        Option.Some(Command.Help) => {
+            std.sys.Stdio.write_out(USAGE)?
+            0u8
+        },
+        Option.Some(Command.Version) => {
+            std.sys.Stdio.write_out("$VERSION\n")?
+            0u8
+        },
+        Option.Some(Command.Calendar) => {
+            let year: u64 = resolve_year(opts.year)
+            let session: Option<str> = load_session(opts.session_file)
+            let logged_in: bool = session is .Some(_)
+            let fetched: Vec<DayStars> = fetch_calendar(year, session)?
+            let days: Vec<DayStars> = if logged_in { fetched } else { without_stars(fetched) }
+            if days.is_empty() {
+                std.sys.Stdio.eprintln("baoc: no calendar days found for $year — is that year right, and are you logged in?")
+                1u8
+            } else if logged_in {
+                std.sys.Stdio.write_out(render_calendar(year, days))?
+                0u8
+            } else {
+                std.sys.Stdio.write_out(render_calendar(year, days))?
+                std.sys.Stdio.eprintln("baoc: no session loaded — stars hidden; log in via ~/.adventofcode.session or $$ADVENT_OF_CODE_SESSION to see yours")
+                0u8
+            }
+        },
+        Option.Some(Command.Download) => not_implemented("download", "Phase 3: session auth + fetch-once caching"),
+        Option.Some(Command.Read) => not_implemented("read", "Phase 3: session auth + fetch-once caching"),
+        Option.Some(Command.Submit { part: _, answer: _ }) => not_implemented("submit", "Phase 4"),
+        Option.Some(Command.PrivateLeaderboard { id: _ }) => not_implemented("private-leaderboard", "after Phase 4"),
+    }
+}
+
+fn run(args: Vec<str>) -> u8 needs { http.Client, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } {
+    try {
+        let opts: Options = parse_args(args)?
+        exec(opts)?
+    } catch {
+        CliFault.Usage => {
+            std.sys.Stdio.eprintln(USAGE)
+            2u8
+        },
+        CliFault.Message { text } => {
+            std.sys.Stdio.eprintln("baoc: $text")
+            2u8
+        },
+        FetchFault.Status { code } => {
+            std.sys.Stdio.eprintln("baoc: adventofcode.com returned HTTP $code")
+            1u8
+        },
+        http.ClientError.Response { status, .. } => {
+            std.sys.Stdio.eprintln("baoc: adventofcode.com returned HTTP $status")
+            1u8
+        },
+        http.ClientError.Request { .. } => {
+            std.sys.Stdio.eprintln("baoc: request to adventofcode.com failed (network, DNS, or TLS)")
+            1u8
+        },
+        http.InvalidHeader.EmptyName => {
+            std.sys.Stdio.eprintln("baoc: invalid request header (is the session token clean?)")
+            1u8
+        },
+        http.InvalidHeader.BadNameByte { .. } => {
+            std.sys.Stdio.eprintln("baoc: invalid request header (is the session token clean?)")
+            1u8
+        },
+        http.InvalidHeader.BadValueByte { .. } => {
+            std.sys.Stdio.eprintln("baoc: invalid request header (is the session token clean?)")
+            1u8
+        },
+        http.InvalidHeader.EmptyBearerToken => {
+            std.sys.Stdio.eprintln("baoc: invalid request header (is the session token clean?)")
+            1u8
+        },
+        std.sys.IoError { kind, path } => {
+            std.sys.Stdio.eprintln("baoc: $path: ${std.sys.IoKind.message(kind)}")
+            1u8
+        },
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig.default()) } {
+        run(std.os.args())
+    }
+}

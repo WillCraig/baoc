@@ -1,0 +1,60 @@
+/// Calendar parser/renderer tests against fixtures shaped like the live
+/// adventofcode.com calendar page (day anchors + completion mark spans).
+namespace baoc
+
+priv const FIXTURE: str = r#"<pre class="calendar calendar-beckon"><a aria-label="Day 1" href="/2024/day/1" class="calendar-day1">art <span class="calendar-day"> 1</span> <span class="calendar-mark-complete">*</span><span class="calendar-mark-verycomplete">*</span></a>
+<a aria-label="Day 2" href="/2024/day/2" class="calendar-day2">art <span class="calendar-day"> 2</span> <span class="calendar-mark-complete">*</span></a>
+<a aria-label="Day 3" href="/2024/day/3" class="calendar-day3">art <span class="calendar-day"> 3</span></a>
+<a aria-label="Day 12" href="/2024/day/12" class="calendar-day12">art <span class="calendar-day">12</span> <span class="calendar-mark-verycomplete">*</span></a>
+</pre>"#
+
+test "parses stars per day from mark spans" {
+    let days: Vec<DayStars> = parse_calendar(FIXTURE)
+    assert days.len() == 4u64
+    assert days[0] == DayStars { day: 1u64, stars: 2u64 }
+    assert days[1] == DayStars { day: 2u64, stars: 1u64 }
+    assert days[2] == DayStars { day: 3u64, stars: 0u64 }
+    assert days[3] == DayStars { day: 12u64, stars: 1u64 }
+}
+
+test "marks do not leak into the next day" {
+    let days: Vec<DayStars> = parse_calendar(FIXTURE)
+    assert days[2].stars == 0u64
+}
+
+test "no calendar anchors means no days" {
+    assert parse_calendar("<html><body>not a calendar</body></html>").is_empty()
+    assert parse_calendar("").is_empty()
+}
+
+test "totals count stars and complete days" {
+    let days: Vec<DayStars> = parse_calendar(FIXTURE)
+    assert total_stars(days) == 4u64
+    assert complete_days(days) == 1u64
+}
+
+test "rendering is golden" {
+    let days: Vec<DayStars> = [DayStars { day: 1u64, stars: 2u64 }, DayStars { day: 2u64, stars: 1u64 }, DayStars { day: 3u64, stars: 0u64 }]
+    let expected: str = "Advent of Code 2024\n\nDay 01 ★★\nDay 02 ★☆\nDay 03 ··\n\nTotal: 3 stars (1 day complete)\n"
+    assert render_calendar(2024u64, days) == expected
+}
+
+test "without_stars clears every day but keeps the days" {
+    let days: Vec<DayStars> = without_stars(parse_calendar(FIXTURE))
+    assert days.len() == 4u64
+    assert days[0] == DayStars { day: 1u64, stars: 0u64 }
+    assert days[3] == DayStars { day: 12u64, stars: 0u64 }
+    assert total_stars(days) == 0u64
+}
+
+test "rendering sorts rows by day regardless of page order" {
+    let days: Vec<DayStars> = [DayStars { day: 12u64, stars: 1u64 }, DayStars { day: 1u64, stars: 2u64 }, DayStars { day: 2u64, stars: 0u64 }]
+    let expected: str = "Advent of Code 2026\n\nDay 01 ★★\nDay 02 ··\nDay 12 ★☆\n\nTotal: 3 stars (1 day complete)\n"
+    assert render_calendar(2026u64, days) == expected
+}
+
+test "rendering pluralizes the totals line" {
+    let days: Vec<DayStars> = [DayStars { day: 1u64, stars: 2u64 }, DayStars { day: 2u64, stars: 2u64 }]
+    let out: str = render_calendar(2025u64, days)
+    assert out.contains("Total: 4 stars (2 days complete)")
+}

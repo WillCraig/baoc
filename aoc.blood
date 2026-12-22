@@ -1,0 +1,111 @@
+/// Advent of Code network and session access: one fetch-once HTTP client
+/// for adventofcode.com, with the session cookie kept out of logs and
+/// errors. The fetch goes through the `http.Client` service so tests can
+/// substitute `http.Client.Stub` and never touch the network.
+namespace baoc
+
+/// Sent on every request, per AoC etiquette: who we are and where this
+/// tool lives. No contact address beyond the project URL for now.
+pub const USER_AGENT: str = "baoc/0.1.0 (+https://github.com/WillCraig/baoc; local-development build)"
+
+/// Why a fetch failed after the request itself succeeded.
+@derive(Copy)
+pub enum FetchFault {
+    Status { code: u16 },
+}
+
+/// The calendar page URL for `year`, e.g. `https://adventofcode.com/2024`.
+pub fn calendar_url(year: u64) -> str {
+    "https://adventofcode.com/$year"
+}
+
+fn trimmed_nonempty(text: str) -> Option<str> {
+    let trimmed = text.trim()
+    if trimmed.is_empty() {
+        Option.None
+    } else {
+        Option.Some(trimmed.clone())
+    }
+}
+
+/// Picks the session token: environment value first, then `~/.adventofcode.session`
+/// file contents. Blank values count as absent. Pure, so both sources are
+/// unit-tested without touching the real environment or home directory.
+pub fn pick_session(env_token: Option<str>, file_text: Option<str>) -> Option<str> {
+    let file_candidate: Option<str> = match file_text {
+        Option.Some(t) => trimmed_nonempty(t),
+        Option.None => Option.None,
+    }
+    match env_token {
+        Option.Some(t) => {
+            match trimmed_nonempty(t) {
+                Option.Some(token) => Option.Some(token),
+                Option.None => file_candidate,
+            }
+        },
+        Option.None => file_candidate,
+    }
+}
+
+fn default_session_path() -> str needs { std.sys.Env } {
+    match std.sys.Env.var("HOME") {
+        Option.Some(home) => "$home/.adventofcode.session",
+        Option.None => ".adventofcode.session",
+    }
+}
+
+/// Loads the session token from `$ADVENT_OF_CODE_SESSION`, else the session
+/// file (`session_file` when given, else `~/.adventofcode.session`).
+/// Returns `None` when neither source yields a token. Never logs the token.
+pub fn load_session(session_file: Option<str>) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    let path: str = match session_file {
+        Option.Some(p) => p,
+        Option.None => default_session_path(),
+    }
+    let file_text: Option<str> = try {
+        Option.Some(std.sys.Fs.read_text(path)?)
+    } catch {
+        std.sys.IoError { .. } => Option.None,
+        std.Malformed { .. } => Option.None,
+    }
+    pick_session(std.sys.Env.var("ADVENT_OF_CODE_SESSION"), file_text)
+}
+
+/// Fetches the raw calendar page HTML for `year`. The session cookie is
+/// sent only when `session` is present; calendar marks are only meaningful
+/// with one (see `calendar.blood`).
+pub fn fetch_calendar_html(year: u64, session: Option<str>) -> str needs { http.Client } fails { http.ClientError, http.InvalidHeader, FetchFault } {
+    let req: http.ClientRequest = http.ClientRequest.get(calendar_url(year)).with_header("User-Agent", USER_AGENT)?
+    let req: http.ClientRequest = match session {
+        Option.Some(token) => req.with_header("Cookie", "session=$token")?,
+        Option.None => req,
+    }
+    let resp: http.ClientResponse = http.Client.execute(req)?
+    if resp.status != 200u16 {
+        fail FetchFault.Status { code: resp.status }
+    }
+    resp.text()?
+}
+
+/// Fetches and parses the calendar for `year` in one call.
+pub fn fetch_calendar(year: u64, session: Option<str>) -> Vec<DayStars> needs { http.Client } fails { http.ClientError, http.InvalidHeader, FetchFault } {
+    parse_calendar(fetch_calendar_html(year, session)?)
+}
+
+/// The most recent Advent of Code event year given today's UTC year/month:
+/// December counts as the current year, January onward the previous one,
+/// never before the first event in 2015.
+pub fn default_year(wall_year: i64, wall_month: u64) -> u64 {
+    let y: i64 = if wall_month == 12u64 { wall_year } else { wall_year - 1i64 }
+    if y < 2015i64 { 2015u64 } else { y.to_u64() }
+}
+
+fn resolve_year(requested: Option<u64>) -> u64 needs { std.sys.Clock } {
+    match requested {
+        Option.Some(y) => y,
+        Option.None => {
+            let date: std.time.Date = std.time.utc(std.sys.Clock.wall()).date
+            default_year(date.year.to_i64(), date.month.to_u64())
+        },
+    }
+}

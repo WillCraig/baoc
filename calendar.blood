@@ -1,0 +1,162 @@
+/// Advent of Code calendar page: parsing and rendering.
+///
+/// The parser works on the live page shape observed at adventofcode.com:
+/// each day is an anchor with `aria-label="Day N"`, and inside it the spans
+/// `calendar-mark-complete` / `calendar-mark-verycomplete` carry a `*` for
+/// each earned star (part 1, then part 2). Verified live (Dec 2026): an
+/// unauthenticated page renders both marks on every unlocked day, so
+/// `main` clears stars when no session was loaded; with a session the
+/// marks are the reader's own. Fixtures pin the parser either way.
+namespace baoc
+
+/// Stars earned on one calendar day: 0, 1 (part 1), or 2 (both parts).
+@derive(std.Eq, std.Show, Copy)
+pub struct DayStars {
+    pub day: u64,
+    pub stars: u64,
+}
+
+fn bytes_match_at(hay: [u8], needle: [u8], at: u64) -> bool {
+    for k in 0..needle.len() {
+        if hay[at + k] != needle[k] { return false }
+    }
+    true
+}
+
+fn find_bytes(hay: [u8], needle: [u8], start: u64) -> Option<u64> {
+    loop (i: u64 = start) {
+        if i + needle.len() > hay.len() { break Option.None }
+        if bytes_match_at(hay, needle, i) { break Option.Some(i) }
+        continue(i + 1u64)
+    }
+}
+
+fn segment_has(segment: [u8], needle: [u8]) -> bool {
+    match find_bytes(segment, needle, 0u64) {
+        Option.Some(_) => true,
+        Option.None => false,
+    }
+}
+
+/// Parses every `Day N` anchor in the calendar page HTML, in page order.
+/// Returns an empty list when the page holds no calendar (error page,
+/// wrong year), which callers treat as a failed fetch, not an empty year.
+pub fn parse_calendar(html: str) -> Vec<DayStars> {
+    let hay: [u8] = html
+    let day_needle: [u8] = "aria-label=\"Day "
+    let complete_needle: [u8] = "calendar-mark-complete\">*</span>"
+    let very_complete_needle: [u8] = "calendar-mark-verycomplete\">*</span>"
+    let out: Vec<DayStars> = []
+    let pos: u64 = 0u64
+    loop (p: u64 = pos) {
+        let at: u64 = match find_bytes(hay, day_needle, p) {
+            Option.Some(a) => a,
+            Option.None => break out,
+        }
+        let digits_start: u64 = at + day_needle.len()
+        let day: u64 = 0u64
+        let j: u64 = digits_start
+        loop (k: u64 = j) {
+            if k >= hay.len() { break k }
+            let c: u8 = hay[k]
+            if c < 48u8 || c > 57u8 { break k }
+            day = day * 10u64 + (c - 48u8).to_u64()
+            continue(k + 1u64)
+        }
+        let next: u64 = match find_bytes(hay, day_needle, digits_start) {
+            Option.Some(a) => a,
+            Option.None => hay.len(),
+        }
+        let segment: [u8] = hay[at..next]
+        let stars: u64 = (if segment_has(segment, complete_needle) { 1u64 } else { 0u64 }) + (if segment_has(segment, very_complete_needle) { 1u64 } else { 0u64 })
+        out.push(DayStars { day, stars })
+        continue(next)
+    }
+}
+
+/// The same days with every star count cleared. Used for unauthenticated
+/// fetches: the public page renders both completion marks on every unlocked
+/// day, so its stars say nothing about the reader (verified live against
+/// adventofcode.com/2024 and /2026, Dec 2026). With a session the parsed
+/// marks are the reader's own and are kept.
+pub fn without_stars(days: Vec<DayStars>) -> Vec<DayStars> {
+    let out: Vec<DayStars> = []
+    for i in 0..days.len() {
+        out.push(DayStars { day: days[i].day, stars: 0u64 })
+    }
+    out
+}
+
+/// Total stars across every parsed day.
+pub fn total_stars(days: Vec<DayStars>) -> u64 {
+    let total: u64 = 0u64
+    for i in 0..days.len() {
+        total += days[i].stars
+    }
+    total
+}
+
+/// Days with both parts solved (2 stars), i.e. fully complete.
+pub fn complete_days(days: Vec<DayStars>) -> u64 {
+    let done: u64 = 0u64
+    for i in 0..days.len() {
+        if days[i].stars >= 2u64 { done += 1u64 }
+    }
+    done
+}
+
+fn stars_glyph(stars: u64) -> str {
+    match stars {
+        2u64 => "★★",
+        1u64 => "★☆",
+        _ => "··",
+    }
+}
+
+fn day_label(day: u64) -> str {
+    if day < 10u64 { "0$day" } else { "$day" }
+}
+
+fn sorted_by_day(days: Vec<DayStars>) -> Vec<DayStars> {
+    let out: Vec<DayStars> = []
+    for i in 0..days.len() {
+        out.push(days[i])
+    }
+    for i in 1..out.len() {
+        let key: DayStars = out[i]
+        let at: u64 = loop (k: u64 = i) {
+            if k == 0u64 { break k }
+            if out[k - 1u64].day <= key.day { break k }
+            out[k] = out[k - 1u64]
+            continue(k - 1u64)
+        }
+        out[at] = key
+    }
+    out
+}
+
+/// Renders the calendar as one row per day plus a totals line. Rows are
+/// sorted by day: the page lays its ASCII art out boustrophedon-style
+/// (1, 12, 2, 11, ...), which is not how a reader scans a list.
+///
+/// ```text
+/// Advent of Code 2024
+///
+/// Day 01 ★★
+/// Day 02 ★☆
+/// Day 03 ··
+///
+/// Total: 3 stars (1 day complete)
+/// ```
+pub fn render_calendar(year: u64, days: Vec<DayStars>) -> str {
+    let sorted: Vec<DayStars> = sorted_by_day(days)
+    let out: str = "Advent of Code $year\n"
+    for i in 0..sorted.len() {
+        let d: DayStars = sorted[i]
+        out.push("\nDay ${day_label(d.day)} ${stars_glyph(d.stars)}")
+    }
+    let done: u64 = complete_days(days)
+    let day_word: str = if done == 1u64 { "day" } else { "days" }
+    out.push("\n\nTotal: ${total_stars(days)} stars ($done $day_word complete)\n")
+    out
+}
