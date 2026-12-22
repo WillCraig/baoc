@@ -71,9 +71,9 @@ blood build -o baoc        # native binary
 ./baoc --help
 ```
 
-> On this dev box there is no system Clang yet, so builds used a local
-> Zig 0.17.1 `zig cc` shim translating the Clang flags Blood passes.
-> `sudo pacman -S clang lld` is the clean fix; the shim is not committed.
+> Verified on this dev box with system Clang 23.1.5 + LLD (`pacman -S
+> clang lld` on Arch). Earlier builds, before Clang was installed, used a
+> local Zig `zig cc` shim translating Blood's Clang flags; not committed.
 
 ## Clean-room rule
 

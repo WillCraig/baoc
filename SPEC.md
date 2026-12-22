@@ -147,8 +147,8 @@ Met on 2026-12-22 against Blood 0.0.19 (`anomalyco/blood`, blood-lang.org):
 
 1. ✅ Released: installer verified (SHA-256 checked) to `~/.blood`, `blood 0.0.19`.
 2. ✅ Hello-world (`blood new`) passes `blood test` / `blood run` / `blood build`
-   natively on this Linux x86-64 box (Clang needed; a local Zig `zig cc` shim
-   stood in until `clang` is installed — not committed).
+   natively on this Linux x86-64 box (Clang 16+; verified with system
+   Clang 23.1.5 + LLD).
 3. ✅ Stdlib story known: `std.sys.Fs` file I/O, `std.sys.Env` env vars,
    `std.os.args()` CLI args, and `pkg/http` (`http.ClientFetch`, HTTPS via
    `pkg/tls`) cover everything `baoc` needs — no shell-out/FFI required.

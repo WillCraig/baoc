@@ -18,8 +18,8 @@ caching, and unblock criteria.
 - `package.blood` (`baoc`, entry `baoc.main`) + `package.lock` pinning
   `http` at Blood v0.0.19; root-level sources like `bfd`/`bgrep`.
 - Build/run path: `blood test`, `blood check`, `blood lint`,
-  `blood build -o baoc` (needs Clang 16+; local Zig shim used until
-  `clang` is installed on the dev box).
+  `blood build -o baoc` (needs Clang 16+; verified with system
+  Clang 23.1.5 + LLD).
 
 ## Phase 2 — `baoc calendar` (no auth needed test) ✅
 
@@ -56,5 +56,5 @@ caching, and unblock criteria.
 
 Remaining follow-ups (not blockers): live session comparison for
 calendar stars + a real submit/leaderboard round-trip with Will's
-cookie; system Clang on the dev box (Zig shim until then); default-day
+cookie; default-day
 inference for non-25-day events (2026 has 12).
