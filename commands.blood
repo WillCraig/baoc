@@ -21,7 +21,7 @@ fn ensure_parent(path: str) -> () needs { std.sys.Fs } fails { std.sys.IoError }
     let parent: Option<str> = try {
         Option.Some(std.path.parent(path)?)
     } catch {
-        err => Option.None
+        NotFound { .. } => Option.None
     }
     match parent {
         Option.Some(p) => {

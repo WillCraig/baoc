@@ -172,27 +172,27 @@ pub fn fetch_leaderboard_json(id: str, session: Option<str>) -> str needs { http
 /// Percent-encodes `text` for a form field: unreserved bytes pass through,
 /// space becomes `+`, everything else becomes `%XX` (uppercase hex).
 pub fn percent_encode(text: str) -> str {
-    let hex: [u8] = "0123456789ABCDEF"
-    let buf: std.bytes.Bytes = std.bytes.Bytes.new()
+    // Every emitted piece is ASCII by construction (kept bytes are
+    // unreserved ASCII; escapes are `%` plus hex), so plain string
+    // pushes suffice — no fallible decode. Slicing `text` at a kept
+    // byte is boundary-safe: the byte is a whole ASCII character.
+    let hex: str = "0123456789ABCDEF"
+    let out: str = ""
     let b: [u8] = text
     for i in 0..b.len() {
         let c: u8 = b[i]
         let keep: bool = (c >= 65u8 && c <= 90u8) || (c >= 97u8 && c <= 122u8) || (c >= 48u8 && c <= 57u8) || c == 45u8 || c == 95u8 || c == 46u8 || c == 126u8
         if keep {
-            buf.push_byte(c)
+            out.push(text[i..i + 1u64])
         } else if c == 32u8 {
-            buf.push_byte(43u8)
+            out.push("+")
         } else {
-            buf.push_byte(37u8)
-            buf.push_byte(hex[(c >> 4u8).to_u64()])
-            buf.push_byte(hex[(c & 15u8).to_u64()])
+            out.push("%")
+            out.push(hex[(c >> 4u8).to_u64()..(c >> 4u8).to_u64() + 1u64])
+            out.push(hex[(c & 15u8).to_u64()..(c & 15u8).to_u64() + 1u64])
         }
     }
-    try {
-        buf.to_str()?
-    } catch {
-        std.Malformed { .. } => ""
-    }
+    out
 }
 
 /// Submits `answer` for `part` (1 or 2) and returns the final response

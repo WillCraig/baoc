@@ -30,27 +30,31 @@ caching, and unblock criteria.
 - Remaining verification: with Will's session, compare `baoc calendar`
   stars against `aoc calendar` for the same year.
 
-## Phase 3 — `baoc download` + `baoc read` (session auth + caching) ← current
+## Phase 3 — `baoc download` + `baoc read` (session auth + caching) ✅
 
-Session loading already exists (`aoc.blood`: env beats
-`~/.adventofcode.session`, trimmed, never logged); fetch-once caching
-under `cache/<year>/day_<DD>/` is next.
+- Session auth in `aoc-cli` README precedence (explicit file > env >
+  home > config-dir), trimmed, never logged/committed.
+- Fetch-once files mirroring `aoc-cli` defaults: `puzzle.md` + `input`
+  in the working directory (skip-if-exists, `--overwrite` replaces).
+- `baoc read` (default command) prints local `puzzle.md` when present,
+  else fetches + converts (headings, emphasis, code, link footnotes,
+  wrapping). Locked puzzles refused before any fetch.
 
-- Session auth via `~/.adventofcode.session` / `ADVENT_OF_CODE_SESSION`
-  (never logged, never committed).
-- Fetch puzzle page/input once, cache under the planned layout
-  (`inputs/`, `cache/`), proper `User-Agent` with contact info.
-- `baoc read` prints the cached/fetched puzzle description.
+## Phase 4 — `baoc submit` + `baoc private-leaderboard` ✅
 
-## Phase 4 — `baoc submit`
+- Submit: single form POST (session required, no retries), redirects
+  followed, verdict article printed.
+- Private leaderboard: AoC JSON → score-sorted day-column table.
 
-- Submit an answer for day/year/part; print AoC's verdict.
-- Guardrails: requires auth, single human-initiated submission, no loops.
+## Phase 5 — Packaging / release ✅ (LICENSE pending separate decision)
 
-## Phase 5 — Packaging / release
-
-- Naming already decided: `baoc` (Blood tools pattern: `bgrep`, `bfd`,
-  `bdu`, `bjq`, `bawk`).
-- Build/release process from the real Blood toolchain; README usage
-  examples verified against the shipped binary.
+- Naming: `baoc` (Blood tools pattern: `bgrep`, `bfd`, `bdu`, `bjq`, `bawk`).
+- Build/release: `blood build -o baoc` against pinned Blood 0.0.19
+  (`package.blood`/`package.lock`); README build + usage verified
+  against the built binary (52 tests, lint exit 0, live smokes).
 - Add a LICENSE only when decided separately.
+
+Remaining follow-ups (not blockers): live session comparison for
+calendar stars + a real submit/leaderboard round-trip with Will's
+cookie; system Clang on the dev box (Zig shim until then); default-day
+inference for non-25-day events (2026 has 12).

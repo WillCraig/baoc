@@ -137,7 +137,7 @@ fn decode_entity(raw: [u8], at: u64) -> Option<(str, u64)> {
 /// doubled). Inside `<pre>`, bytes pass through and each line gains the
 /// 4-space markdown code indent. Returns whether the segment ended at a
 /// line start, for `<pre>` indent tracking across inline tags.
-fn push_text(mut out: str, raw: [u8], pre: bool, line_start: bool) -> bool {
+priv fn push_text(mut out: str, raw: [u8], pre: bool, line_start: bool) -> bool {
     let buf: std.bytes.Bytes = std.bytes.Bytes.new()
     let at_line_start: bool = line_start
     loop (i: u64 = 0u64) {
@@ -227,19 +227,19 @@ fn tag_name(tag: str) -> (str, bool) {
     let b: [u8] = tag
     let closing: bool = b.len() > 0u64 && b[0u64] == '/'
     let start: u64 = if closing { 1u64 } else { 0u64 }
-    let buf: std.bytes.Bytes = std.bytes.Bytes.new()
+    let name: str = ""
     loop (i: u64 = start) {
         if i >= b.len() { break }
         let c: u8 = lower_byte(b[i])
         let is_name: bool = (c >= 97u8 && c <= 122u8) || (c >= 48u8 && c <= 57u8)
         if !is_name { break }
-        buf.push_byte(lower_byte(b[i]))
+        if b[i] >= 65u8 && b[i] <= 90u8 {
+            let lowered: u8 = b[i] + 32u8
+            name.push("abcdefghijklmnopqrstuvwxyz0123456789"[(lowered - 97u8).to_u64()..(lowered - 97u8).to_u64() + 1u64])
+        } else {
+            name.push(tag[i..i + 1u64])
+        }
         continue(i + 1u64)
-    }
-    let name: str = try {
-        buf.to_str()?
-    } catch {
-        std.Malformed { .. } => ""
     }
     (name, closing)
 }

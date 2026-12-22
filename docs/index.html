@@ -628,9 +628,9 @@
       <p class="eyebrow">Blood tools — <span class="b">b</span>grep · <span class="b">b</span>fd · <span class="b">b</span>du · <span class="b">b</span>jq · <span class="b">b</span>awk · <span class="b">baoc</span></p>
       <h1>baoc<span class="fullstop">.</span></h1>
       <p class="tagline">The Advent of Code CLI, reimplemented clean-room in <span class="accent">Blood</span>.</p>
-      <p><span class="status-pill"><span class="pulse" aria-hidden="true"></span>Status: in development — `baoc calendar` ships in Blood</span></p>
+      <p><span class="status-pill"><span class="pulse" aria-hidden="true"></span>Status: complete rewrite — all aoc-cli commands in Blood</span></p>
 
-      <div class="terminal" role="img" aria-label="Illustrative terminal session: baoc download --day 1, baoc read --day 1, and baoc calendar --year 2026 showing an ASCII Advent calendar. baoc calendar is real; download and read arrive in Phase 3.">
+      <div class="terminal" role="img" aria-label="Illustrative terminal session: baoc download --day 1, baoc read --day 1, and baoc calendar --year 2026 showing an ASCII Advent calendar. All baoc commands are implemented.">
         <div class="terminal-bar" aria-hidden="true">
           <span class="dot red"></span><span class="dot gold"></span><span class="dot gray"></span>
           <span class="title">terminal — baoc</span>
@@ -641,7 +641,7 @@
 <span class="prompt">$</span> baoc calendar --year 2026</code></pre>
       </div>
 
-      <p class="hero-note">Read the puzzle, download the input once, submit from the terminal. Fetch once, cache locally, solve offline. <span class="muted">(Terminal session above is illustrative; `baoc calendar` is real today — see Status below.)</span></p>
+      <p class="hero-note">Read the puzzle, download the input once, submit from the terminal. Fetch once, cache locally, solve offline. <span class="muted">(Terminal session above is illustrative; every command shown is implemented — see Status below.)</span></p>
 
       <div class="hero-chips" aria-hidden="true">
         <span>fetch-once</span>
@@ -709,8 +709,8 @@
     <div class="wrap">
       <h2 class="reveal"><span class="star" aria-hidden="true">★</span> Status</h2>
       <div class="status-box reveal" style="--d:0.08s">
-        <p><span class="blocked">UNBLOCKED</span> — Blood has been released (<a href="https://blood-lang.org">blood-lang.org</a>, <a href="https://github.com/anomalyco/blood"><code>anomalyco/blood</code></a>). <code>baoc</code> 0.1.0 is now real Blood code: the CLI surface mirrors <code>aoc-cli</code>, and <code>baoc calendar</code> fetches the live AoC calendar over HTTPS and renders your stars. <code>download</code>, <code>read</code> and <code>submit</code> follow in Phases 3–4.</p>
-        <p class="muted">Verified with Blood 0.0.19: 25 tests green (<code>blood test</code>), <code>blood check</code> clean, <code>blood lint</code> exit 0. Tracked in <a href="https://github.com/WillCraig/baoc/issues/1">issue #1</a>.</p>
+        <p><span class="blocked">COMPLETE</span> — the full move-over is done: <code>read</code> (the default), <code>download</code>, <code>submit</code>, <code>calendar</code> and <code>private-leaderboard</code> are all real Blood code mirroring <code>aoc-cli</code>'s documented surface — session handling, fetch-once caching, locked-puzzle checks, verdict printing and all.</p>
+        <p class="muted">Verified with Blood 0.0.19: 52 tests green (<code>blood test</code>), <code>blood check</code> clean, <code>blood lint</code> exit 0, live smoke-tested against adventofcode.com. Tracked in <a href="https://github.com/WillCraig/baoc/issues/1">issue #1</a>.</p>
       </div>
     </div>
   </section>
@@ -736,20 +736,20 @@
           <span><span class="phase-name"><code>baoc calendar</code></span>
           <span class="phase-desc">Done — live HTTPS fetch, per-day stars and totals; stars hidden without a session.</span></span>
         </li>
-        <li class="current reveal" style="--d:0.18s">
+        <li class="reveal" style="--d:0.18s">
           <span class="phase">Phase 3</span>
           <span><span class="phase-name"><code>baoc download</code> + <code>baoc read</code></span>
-          <span class="phase-desc">Session auth and fetch-once caching under <code>inputs/</code> and <code>cache/</code>.</span></span>
+          <span class="phase-desc">Done — session auth, fetch-once <code>puzzle.md</code>/<code>input</code> files, HTML&rarr;markdown conversion.</span></span>
         </li>
         <li class="reveal" style="--d:0.24s">
           <span class="phase">Phase 4</span>
-          <span><span class="phase-name"><code>baoc submit</code></span>
-          <span class="phase-desc">Submit an answer for a day/year/part and print AoC&rsquo;s verdict.</span></span>
+          <span><span class="phase-name"><code>baoc submit</code> + private leaderboard</span>
+          <span class="phase-desc">Done — single POST with verdict printing; JSON leaderboard table.</span></span>
         </li>
         <li class="reveal" style="--d:0.3s">
           <span class="phase">Phase 5</span>
           <span><span class="phase-name">Packaging / release</span>
-          <span class="phase-desc">Build and release process from the real Blood toolchain; README examples verified against the shipped binary.</span></span>
+          <span class="phase-desc">Done — <code>blood build -o baoc</code> against pinned Blood 0.0.19; examples verified against the binary.</span></span>
         </li>
       </ol>
     </div>

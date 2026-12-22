@@ -35,17 +35,24 @@ toolchain shape, and
 `pkg/http` covers the HTTPS client `baoc` needs (TLS is pre-alpha/unaudited
 upstream — fine for a personal AoC tool, flagged in `SPEC.md`).
 
-Implemented so far (Phase 1 + 2 of [`docs/ROADMAP.md`](docs/ROADMAP.md)):
+All commands are implemented (Phases 1–5 of
+[`docs/ROADMAP.md`](docs/ROADMAP.md)):
 
-- `baoc calendar [--year Y]` — live fetch of the AoC calendar page with a
-  proper `User-Agent`; renders per-day stars + totals. Without a session
-  it still renders the day grid but hides stars (the public page marks
-  every unlocked day complete) and says so.
-- Full `aoc-cli`-mirroring command-line surface parsed and validated
-  (`calendar`/`download`/`read`/`submit`/`private-leaderboard`, global
-  `--day`/`--year`/`--session-file`/… options). `download`, `read`,
-  `submit`, and `private-leaderboard` currently report “not implemented
-  yet” (Phases 3–4) instead of guessing.
+- `baoc read` (default command) — prints today's puzzle: local
+  `puzzle.md` when present, else the public puzzle page fetched once and
+  converted to markdown/terminal text (headings, emphasis, code, link
+  footnotes), wrapped to `--width`/terminal.
+- `baoc download` — saves `puzzle.md` + `input` for a day/year,
+  fetch-once: existing files are kept without any network request unless
+  `--overwrite`. `--input-only`/`--puzzle-only`, `-i`/`-p` paths.
+- `baoc submit <1|2> <answer>` — one POST, prints AoC's verdict.
+- `baoc calendar [--year Y]` — live calendar page, per-day stars + totals.
+  Without a session it hides stars (the public page marks every unlocked
+  day complete) and says so.
+- `baoc private-leaderboard <id>` — score-sorted table from AoC's JSON.
+- Command prefixes abbreviate like `aoc-cli` (`baoc cal`, `baoc re`, …);
+  locked puzzles are refused before any fetch; defaults infer the last
+  unlocked day and the current/last event year.
 
 ## Building
 
@@ -57,7 +64,7 @@ curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
   sh install.sh
 export PATH="$HOME/.blood/bin:$PATH"
 
-blood test                 # 25 tests (native; two fetch tests need native)
+blood test                 # 52 tests (native; fetch tests need native)
 blood check                # type/ownership check
 blood build -o baoc        # native binary
 ./baoc calendar --year 2024

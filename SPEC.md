@@ -35,31 +35,38 @@ global options `-d/--day`, `-y/--year`, `-s/--session-file`, `-w/--width`,
 commands `calendar` (c), `download` (d), `read` (r, aoc-cli's default),
 `submit` (s) `<PART> <ANSWER>`, `private-leaderboard` (p) `<ID>`. Options may
 appear before or after the subcommand; `-y2024` and `--year=2024` spellings
-work. `baoc` with no command prints usage (exit 2) until the Phase 3 default
-`read` lands — a documented deviation from `aoc-cli`.
+work. `baoc` with no command defaults to `read`, like `aoc-cli`.
 
-### `baoc read`
+### `baoc read` (default command)
 
 - Print the puzzle description for the requested day/year to stdout.
-- `--year <YEAR>`, `--day <DAY>` select the puzzle; defaults should follow
-  aoc-cli (current year / current day-of-December behavior — to confirm).
-- Fetches the puzzle page at most once; cached thereafter.
+- Defaults mirror `aoc-cli`: last event year, last unlocked day
+  (today's day-of-month in December, else day 25; see the event-length
+  note under Auth/known limits below).
+- If `puzzle.md` (or `-p` path) exists locally it is printed instead of
+  fetching — download first, then read offline. The file is whatever day
+  it was downloaded for; `download --overwrite` replaces it.
+- Otherwise the public puzzle page is fetched and converted: `##`
+  headings, `_emphasis_`, `` `code` ``, lists, indented code blocks,
+  `[text][n]` link footnotes, entities decoded, wrapped to
+  `--width`/terminal/`$COLUMNS`/80. `-m` passes article HTML through raw.
 
 ### `baoc download`
 
-- Download the puzzle **input** for the requested day/year and save it to
-  the cache layout below (and/or stdout, mirroring aoc-cli).
-- `--year <YEAR>`, `--day <DAY>` as above.
-- If the input is already cached, use the cache and do not re-request.
+- Save the puzzle description (`puzzle.md`) and input (`input`) for the
+  requested day/year to the paths from `-p`/`-i` (parent dirs created).
+- Fetch-once: an existing file is kept with **no network request** unless
+  `--overwrite`. `-I` input-only, `-P` puzzle-only (both flags = both).
+- Input requires a session; the puzzle page is public. Locked puzzles
+  are refused before any fetch.
 
 ### `baoc submit`
 
-- Submit an answer for the requested day/year/part.
-- `--year <YEAR>`, `--day <DAY>`, plus a part selector / answer argument
-  mirroring aoc-cli (exact form to be confirmed in design).
-- Print Advent of Code's verdict response (correct / incorrect / etc.)
-  to the terminal.
-- Requires session auth (see below).
+- `baoc submit <1|2> <answer>` for the requested day/year: one form POST
+  to the answer endpoint, redirects followed, AoC's verdict article
+  printed (correct / wrong / already-solved / wait messages). No retries.
+- Requires session auth; a wrong answer still exits 0 (the submission
+  succeeded — AoC judged it), matching `aoc-cli` printing the verdict.
 
 ### `baoc calendar`
 
@@ -69,36 +76,62 @@ work. `baoc` with no command prints usage (exit 2) until the Phase 3 default
 - No manual solving or submission; read-only view of progress.
 - Fetched live every run (stars change). Without a session the public page
   renders both completion marks on every unlocked day (verified Dec 2026),
-  so `baoc` clears the stars and prints a “no session loaded” note instead
-  of fake totals. With a session (`~/.adventofcode.session` or env) the
-  marks are the reader’s own.
+  so `baoc` clears the stars and prints a "no session loaded" note instead
+  of fake totals. With a session the marks are the reader's own.
+- Divergence: `aoc-cli` draws an ASCII tree; `baoc` prints a sorted
+  per-day list with totals (same data, plainer rendering).
+
+### `baoc private-leaderboard`
+
+- `baoc private-leaderboard <id>`: fetch the leaderboard JSON and print
+  the score-sorted table (one character per day, `*`/`'.'`), with
+  `aoc-cli`'s header/legend text. Requires a session. (The group name in
+  the title line is not in AoC's JSON; `baoc` uses `aoc-cli`'s wording
+  with the event year from the document.)
 
 ### Common options
 
 - `--year / --day` on the commands that take a puzzle coordinate.
-- Session auth via `~/.adventofcode.session` or `ADVENT_OF_CODE_SESSION`
-  (see Auth).
-- Puzzle input / page caching on disk (see Caching).
+- Session auth in `aoc-cli` README precedence (see Auth).
+- Puzzle input / page files on disk, fetch-once (see Caching).
+- Any non-ambiguous command prefix (`cal`, `re`, `su`, ...) like `aoc-cli`.
+- Exit codes: 0 success, 1 runtime errors (network/HTTP/locked/no
+  session), 2 bad command line.
 
 ## Auth handling
 
-- Session cookie is read from `~/.adventofcode.session` if present, else
-  from the `ADVENT_OF_CODE_SESSION` environment variable.
+Session sources in `aoc-cli` README precedence order (first non-blank wins):
+
+1. `--session-file <PATH>` contents,
+2. `ADVENT_OF_CODE_SESSION` environment variable,
+3. `~/.adventofcode.session`,
+4. config-dir `adventofcode.session` (`$XDG_CONFIG_HOME` or `~/.config`).
+
 - The cookie is used only to authenticate requests to `adventofcode.com`.
 - **Never log the cookie, never echo it, never commit it.** `.gitignore`
   already covers `.adventofcode.session`, `*.session`, and `.env`.
-- Commands that do not need auth (e.g. initial `calendar` test) must work
-  without a session present.
+- Commands that do not need auth must work without a session: `calendar`
+  (stars hidden, see above) and `read` (public puzzle pages). This is a
+  deliberate divergence — `aoc-cli` demands a session for every command.
+  `download` (input), `submit`, and `private-leaderboard` refuse to run
+  without one, before any network traffic.
 
 ## Caching layout
 
-Planned (Blood file I/O is `std.sys.Fs`; calendar is fetched live, puzzle
-pages/inputs fetch-once in Phase 3):
+Final (mirrors `aoc-cli` defaults rather than the earlier `cache/` sketch):
 
-- Puzzle inputs and descriptions cached per year/day, fetch-once.
-- Cache directories are gitignored (`inputs/`, `cache/` — see `.gitignore`).
-- A cached entry is reused instead of re-requesting from
-  `adventofcode.com`.
+- Puzzle description: `puzzle.md` in the working directory (`-p` path).
+- Puzzle input: `input` in the working directory (`-i` path).
+- Both fetch-once: existing files are reused with no re-request unless
+  `--overwrite`. `read` prints the local puzzle file when present.
+- `calendar` is always fetched live (stars change); nothing is cached.
+- `.gitignore` still covers `inputs/` and `cache/` for per-project layouts
+  chosen by users via `-i`/`-p`.
+
+Known limit: default-day inference assumes the classic 25-day event. The
+2026 event has 12 days, so a bare `baoc` in late December 2026 resolves
+to day 22 and 404s — pass `-d` explicitly there (`aoc-cli` probes the
+site; `baoc` does not yet).
 
 ## AoC etiquette
 

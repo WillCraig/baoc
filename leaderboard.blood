@@ -4,7 +4,7 @@
 namespace baoc
 
 /// One day’s progress for a member in the leaderboard JSON.
-@derive(std.Json, std.Eq)
+@derive(std.Json, std.Eq, Copy)
 pub struct DayLevel {
     pub get_star_ts: u64,
     pub star_index: u64,
