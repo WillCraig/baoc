@@ -1,0 +1,495 @@
+/// Puzzle page HTML → the plain-text/markdown shape `aoc read` prints and
+/// `baoc download` saves as `puzzle.md`: `## --- Day N: Title ---` headings,
+/// paragraphs, `_emphasis_`, `` `code` ``, lists, indented code blocks, and
+/// links rewritten as `[text][n]` with `[n] href` footnotes. All pure byte
+/// work over the page, unit-tested against fixtures shaped like the live
+/// site. With markup shown (`-m`), article HTML passes through raw.
+namespace baoc
+
+fn find_sub(hay: [u8], needle: [u8], start: u64) -> Option<u64> {
+    loop (i: u64 = start) {
+        if i + needle.len() > hay.len() { break Option.None }
+        let matched: bool = loop (k: u64 = 0u64) {
+            if k >= needle.len() { break true }
+            if hay[i + k] != needle[k] { break false }
+            continue(k + 1u64)
+        }
+        if matched { break Option.Some(i) }
+        continue(i + 1u64)
+    }
+}
+
+fn lower_byte(c: u8) -> u8 {
+    if c >= 65u8 && c <= 90u8 { c + 32u8 } else { c }
+}
+
+/// The `<main>` element’s inner HTML, or the whole input when absent.
+fn extract_main(html: str) -> str {
+    let b: [u8] = html
+    let open_n: [u8] = "<main"
+    let close_n: [u8] = "</main>"
+    match find_sub(b, open_n, 0u64) {
+        Option.Some(at) => {
+            match find_sub(b, ">", at) {
+                Option.Some(gt) => {
+                    match find_sub(b, close_n, gt) {
+                        Option.Some(end) => html[gt + 1u64..end].clone(),
+                        Option.None => html.clone(),
+                    }
+                },
+                Option.None => html.clone(),
+            }
+        },
+        Option.None => html.clone(),
+    }
+}
+
+/// Inner HTML of every `<article>` in `html`, in page order.
+fn article_inners(html: str) -> Vec<str> {
+    let b: [u8] = html
+    let open_n: [u8] = "<article"
+    let close_n: [u8] = "</article>"
+    let out: Vec<str> = []
+    loop (p: u64 = 0u64) {
+        let at: u64 = match find_sub(b, open_n, p) {
+            Option.Some(a) => a,
+            Option.None => break out,
+        }
+        let gt: u64 = match find_sub(b, ">", at) {
+            Option.Some(g) => g,
+            Option.None => break out,
+        }
+        let end: u64 = match find_sub(b, close_n, gt) {
+            Option.Some(e) => e,
+            Option.None => break out,
+        }
+        out.push(html[gt + 1u64..end].clone())
+        continue(end + close_n.len())
+    }
+}
+
+fn ensure_blank_line(mut out: str) {
+    if out.is_empty() {
+        return
+    }
+    if out.ends_with("\n\n") {
+        return
+    }
+    if out.ends_with("\n") {
+        out.push("\n")
+    } else {
+        out.push("\n\n")
+    }
+}
+
+/// Decodes the entity at `raw[at]` (`'&'`) to (replacement, bytes used
+/// including `&` and `;`). Numeric entities decode ASCII only; anything
+/// else is `None` and the caller passes the `&` through literally.
+fn decode_entity(raw: [u8], at: u64) -> Option<(str, u64)> {
+    let semi: u64 = loop (j: u64 = at + 1u64) {
+        if j >= raw.len() || j > at + 10u64 { break raw.len() }
+        if raw[j] == ';' { break j }
+        if raw[j] == '&' || raw[j] == '<' || raw[j] == '\n' { break raw.len() }
+        continue(j + 1u64)
+    }
+    if semi >= raw.len() { return Option.None }
+    let name: str = try {
+        std.text.from_utf8_slice(raw[at + 1u64..semi])?
+    } catch {
+        std.Malformed { .. } => return Option.None
+    }
+    let decoded: str = match name {
+        "amp" => "&",
+        "lt" => "<",
+        "gt" => ">",
+        "quot" => "\"",
+        "apos" => "'",
+        "nbsp" => " ",
+        _ => {
+            if name.starts_with("#") && name.len() > 1u64 {
+                let value: u64 = try {
+                    std.num.parse_u64(name[1u64..name.len()])?
+                } catch {
+                    std.Malformed { .. } => 0u64,
+                    std.Overflow { .. } => 0u64,
+                }
+                if value > 0u64 && value < 128u64 {
+                    let one: [u8] = [value.to_u8()]
+                    let converted: str = try {
+                        std.text.from_utf8_slice(one)?
+                    } catch {
+                        std.Malformed { .. } => "?"
+                    }
+                    converted
+                } else {
+                    "?"
+                }
+            } else {
+                return Option.None
+            }
+        },
+    }
+    Option.Some((decoded, semi + 1u64 - at))
+}
+
+/// Appends a text segment to `out`, decoding entities. Outside `<pre>`,
+/// whitespace runs collapse to one space (never at a line start, never
+/// doubled). Inside `<pre>`, bytes pass through and each line gains the
+/// 4-space markdown code indent. Returns whether the segment ended at a
+/// line start, for `<pre>` indent tracking across inline tags.
+fn push_text(mut out: str, raw: [u8], pre: bool, line_start: bool) -> bool {
+    let buf: std.bytes.Bytes = std.bytes.Bytes.new()
+    let at_line_start: bool = line_start
+    loop (i: u64 = 0u64) {
+        if i >= raw.len() { break }
+        let c: u8 = raw[i]
+        if c == '&' {
+            match decode_entity(raw, i) {
+                Option.Some((decoded, used)) => {
+                    if pre && at_line_start {
+                        buf.push_str("    ")
+                        at_line_start = false
+                    }
+                    let db: [u8] = decoded
+                    for k in 0..db.len() {
+                        buf.push_byte(db[k])
+                    }
+                    continue(i + used)
+                },
+                Option.None => {
+                    if pre && at_line_start {
+                        buf.push_str("    ")
+                        at_line_start = false
+                    }
+                    buf.push_byte(38u8)
+                    continue(i + 1u64)
+                },
+            }
+        }
+        if pre {
+            if at_line_start && c != '\n' {
+                buf.push_str("    ")
+                at_line_start = false
+            }
+            buf.push_byte(c)
+            if c == '\n' {
+                at_line_start = true
+            }
+            continue(i + 1u64)
+        }
+        if c == 32u8 || c == 9u8 || c == 10u8 || c == 13u8 {
+            let bv: [u8] = buf.view_of()
+            let prev_is_space: bool = if !bv.is_empty() {
+                bv[bv.len() - 1u64] == 32u8 || bv[bv.len() - 1u64] == '\n'
+            } else if out.is_empty() {
+                true
+            } else {
+                out.ends_with(" ") || out.ends_with("\n")
+            }
+            if !prev_is_space {
+                buf.push_byte(32u8)
+            }
+            continue(i + 1u64)
+        }
+        buf.push_byte(c)
+        continue(i + 1u64)
+    }
+    let segment: str = try {
+        buf.to_str()?
+    } catch {
+        std.Malformed { .. } => return at_line_start
+    }
+    out.push(segment)
+    at_line_start
+}
+
+fn attr_value(tag: str, attr: str) -> Option<str> {
+    let tb: [u8] = tag
+    let ab: [u8] = attr
+    let at: u64 = match find_sub(tb, ab, 0u64) {
+        Option.Some(a) => a + ab.len(),
+        Option.None => return Option.None,
+    }
+    if at >= tb.len() { return Option.None }
+    if tb[at] != '=' { return Option.None }
+    let qstart: u64 = at + 1u64
+    if qstart >= tb.len() { return Option.None }
+    let quote: u8 = tb[qstart]
+    if quote != '"' && quote != '\'' { return Option.None }
+    loop (j: u64 = qstart + 1u64) {
+        if j >= tb.len() { break Option.None }
+        if tb[j] == quote { break Option.Some(tag[qstart + 1u64..j].clone()) }
+        continue(j + 1u64)
+    }
+}
+
+fn tag_name(tag: str) -> (str, bool) {
+    let b: [u8] = tag
+    let closing: bool = b.len() > 0u64 && b[0u64] == '/'
+    let start: u64 = if closing { 1u64 } else { 0u64 }
+    let buf: std.bytes.Bytes = std.bytes.Bytes.new()
+    loop (i: u64 = start) {
+        if i >= b.len() { break }
+        let c: u8 = lower_byte(b[i])
+        let is_name: bool = (c >= 97u8 && c <= 122u8) || (c >= 48u8 && c <= 57u8)
+        if !is_name { break }
+        buf.push_byte(lower_byte(b[i]))
+        continue(i + 1u64)
+    }
+    let name: str = try {
+        buf.to_str()?
+    } catch {
+        std.Malformed { .. } => ""
+    }
+    (name, closing)
+}
+
+fn rtrim_line(line: str) -> str {
+    let b: [u8] = line
+    let end: u64 = loop (k: u64 = b.len()) {
+        if k == 0u64 { break k }
+        let c: u8 = b[k - 1u64]
+        if c == 32u8 || c == 9u8 || c == 13u8 { continue(k - 1u64) }
+        break k
+    }
+    line[0u64..end].clone()
+}
+
+fn cleanup(text: str) -> str {
+    let lines: Vec<str> = text.lines()
+    let kept: Vec<str> = []
+    let last_blank: bool = true
+    for line in lines {
+        let trimmed: str = rtrim_line(line)
+        if trimmed.is_empty() {
+            if !last_blank {
+                last_blank = true
+                kept.push(trimmed)
+            }
+        } else {
+            last_blank = false
+            kept.push(trimmed)
+        }
+    }
+    if kept.is_empty() { return "" }
+    let joined: str = std.text.join(kept, "\n")
+    joined.push("\n")
+    joined
+}
+
+fn convert_fragment(html: str, mut links: Vec<str>) -> str {
+    let b: [u8] = html
+    let out: str = ""
+    let in_pre: bool = false
+    let pre_line_start: bool = false
+    let pending_link: str = ""
+    loop (i: u64 = 0u64) {
+        if i >= b.len() { break out }
+        if b[i] != '<' {
+            let next: u64 = match find_sub(b, "<", i) {
+                Option.Some(n) => n,
+                Option.None => b.len(),
+            }
+            pre_line_start = push_text(mut out, b[i..next], in_pre, pre_line_start)
+            continue(next)
+        }
+        let gt: u64 = match find_sub(b, ">", i) {
+            Option.Some(g) => g,
+            Option.None => {
+                pre_line_start = push_text(mut out, b[i..b.len()], in_pre, pre_line_start)
+                break out
+            },
+        }
+        let tag: str = html[i + 1u64..gt]
+        let (name, closing) = tag_name(tag)
+        match name {
+            "h2" => {
+                if closing {
+                    out.push("\n")
+                } else {
+                    ensure_blank_line(mut out)
+                    out.push("## ")
+                }
+            },
+            "h3" => {
+                if closing {
+                    out.push("\n")
+                } else {
+                    ensure_blank_line(mut out)
+                    out.push("### ")
+                }
+            },
+            "p" => {
+                if !closing {
+                    ensure_blank_line(mut out)
+                }
+            },
+            "br" => out.push("\n"),
+            "em" => out.push("_"),
+            "i" => out.push("_"),
+            "strong" => out.push("**"),
+            "b" => out.push("**"),
+            "code" => out.push("`"),
+            "pre" => {
+                if closing {
+                    in_pre = false
+                    pre_line_start = false
+                    ensure_blank_line(mut out)
+                } else {
+                    ensure_blank_line(mut out)
+                    in_pre = true
+                    pre_line_start = true
+                }
+            },
+            "li" => {
+                if !closing {
+                    out.push("\n- ")
+                }
+            },
+            "blockquote" => {
+                if !closing {
+                    ensure_blank_line(mut out)
+                }
+            },
+            "ul" => {
+                if !closing {
+                    ensure_blank_line(mut out)
+                }
+            },
+            "ol" => {
+                if !closing {
+                    ensure_blank_line(mut out)
+                }
+            },
+            "a" => {
+                if closing {
+                    out.push("][")
+                    out.push(pending_link)
+                    out.push("]")
+                } else {
+                    let href: str = match attr_value(tag, "href") {
+                        Option.Some(h) => h,
+                        Option.None => "",
+                    }
+                    links.push(href.clone())
+                    pending_link = "${links.len()}"
+                    out.push("[")
+                }
+            },
+            _ => (),
+        }
+        continue(gt + 1u64)
+    }
+}
+
+/// Converts a full puzzle page (or a submit-response page) to markdown.
+/// Only the `<main>` content is used. With `show_markup`, the article
+/// HTML passes through raw instead of being converted.
+pub fn html_to_markdown(html: str, show_markup: bool) -> str {
+    let main_html: str = extract_main(html)
+    if show_markup {
+        let inners: Vec<str> = article_inners(main_html)
+        if inners.is_empty() {
+            return cleanup(main_html)
+        }
+        return cleanup(std.text.join(inners, "\n\n"))
+    }
+    let links: Vec<str> = []
+    let converted: str = convert_fragment(main_html, mut links)
+    let mut_with_notes: str = converted
+    if !links.is_empty() {
+        mut_with_notes.push("\n\n")
+        for n in 0..links.len() {
+            mut_with_notes.push("[${n + 1u64}] ${links[n]}\n")
+        }
+    }
+    cleanup(mut_with_notes)
+}
+
+fn starts_with_verdict(text: str) -> bool {
+    let markers: [str] = [
+        "That's the right answer",
+        "That's not the right answer",
+        "You gave an answer to a part",
+        "You have to wait",
+        "You have already",
+        "This puzzle is still locked",
+    ]
+    for marker in markers {
+        if text.starts_with(marker) { return true }
+    }
+    false
+}
+
+/// Finds AoC’s verdict article in a submit-response page and returns its
+/// converted text (with link footnotes). `None` when no known verdict
+/// shape is present.
+pub fn extract_verdict(html: str) -> Option<str> {
+    let main_html: str = extract_main(html)
+    for inner in article_inners(main_html) {
+        let converted: str = html_to_markdown(inner, false)
+        let trimmed = converted.trim()
+        if starts_with_verdict(trimmed) {
+            return Option.Some("$trimmed\n")
+        }
+    }
+    let whole: str = html_to_markdown(html, false)
+    let wb: [u8] = whole
+    let markers: [str] = ["That's the right answer", "That's not the right answer", "You gave an answer to a part", "You have to wait"]
+    for marker in markers {
+        match find_sub(wb, marker, 0u64) {
+            Option.Some(at) => {
+                let start: u64 = loop (k: u64 = at) {
+                    if k == 0u64 { break k }
+                    if wb[k - 1u64] == '\n' { break k }
+                    continue(k - 1u64)
+                }
+                let end: u64 = match find_sub(wb, "\n\n", at) {
+                    Option.Some(e) => e,
+                    Option.None => wb.len(),
+                }
+                return Option.Some("${whole[start..end].trim()}\n")
+            },
+            Option.None => (),
+        }
+    }
+    Option.None
+}
+
+/// Word-wraps prose lines to `width` columns. Code lines (4-space indent),
+/// footnote lines (`[n] url`), and blank lines pass through untouched;
+/// over-long words keep their own line. `width` 0 means no wrapping.
+pub fn wrap_text(text: str, width: u64) -> str {
+    if width == 0u64 {
+        return text.clone()
+    }
+    let out: str = ""
+    for line in text.lines() {
+        if line.is_empty() {
+            out.push("\n")
+        } else if line.starts_with("    ") || line.starts_with("[") {
+            out.push(line)
+            out.push("\n")
+        } else {
+            let words: Vec<str> = line.split(" ")
+            let current: str = ""
+            for word in words {
+                if !word.is_empty() {
+                    if current.is_empty() {
+                        current = word.clone()
+                    } else if current.len() + 1u64 + word.len() <= width {
+                        current.push(" ")
+                        current.push(word)
+                    } else {
+                        out.push(current)
+                        out.push("\n")
+                        current = word.clone()
+                    }
+                }
+            }
+            out.push(current)
+            out.push("\n")
+        }
+    }
+    out
+}

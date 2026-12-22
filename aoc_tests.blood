@@ -6,18 +6,66 @@ test "calendar url shape" {
     assert calendar_url(2024u64) == "https://adventofcode.com/2024"
 }
 
-test "env session wins over file" {
-    assert pick_session(.Some("  env-token\n"), .Some("file-token")) == .Some("env-token")
+test "explicit session file wins over env" {
+    assert pick_session(.Some("  explicit\n"), .Some("env-token"), .Some("home"), .Some("config")) == .Some("explicit")
 }
 
-test "file session is trimmed and used when env is blank" {
-    assert pick_session(.Some("   "), .Some("\nfile-token\n")) == .Some("file-token")
-    assert pick_session(.None, .Some(" file-token ")) == .Some("file-token")
+test "env session wins over home and config files" {
+    assert pick_session(.None, .Some(" env-token\n"), .Some("home"), .Some("config")) == .Some("env-token")
+}
+
+test "home session wins over config, blanks count as absent" {
+    assert pick_session(.Some("   "), .Some(""), .Some("\nfile-token\n"), .Some("config")) == .Some("file-token")
+    assert pick_session(.None, .None, .None, .Some(" config-token ")) == .Some("config-token")
 }
 
 test "no session anywhere stays none" {
-    assert pick_session(.None, .None) is .None
-    assert pick_session(.Some(""), .Some("  ")) is .None
+    assert pick_session(.None, .None, .None, .None) is .None
+    assert pick_session(.Some(""), .Some("  "), .Some(""), .Some(" ")) is .None
+}
+
+test "puzzle urls shape" {
+    assert puzzle_url(2024u64, 1u64) == "https://adventofcode.com/2024/day/1"
+    assert input_url(2024u64, 25u64) == "https://adventofcode.com/2024/day/25/input"
+    assert answer_url(2015u64, 3u64) == "https://adventofcode.com/2015/day/3/answer"
+    assert leaderboard_url("1234") == "https://adventofcode.com/leaderboard/private/view/1234.json"
+}
+
+test "percent encoding matches form rules" {
+    assert percent_encode("abcXYZ019-_.~") == "abcXYZ019-_.~"
+    assert percent_encode("a b") == "a+b"
+    assert percent_encode("1,2") == "1%2C2"
+    assert percent_encode("x/y?z") == "x%2Fy%3Fz"
+}
+
+test "resolve_day infers the last unlocked day" {
+    let today_dec: Today = Today { year: 2026i64, month: 12u64, day: 22u64 }
+    assert resolve_day(.Some(3u64), 2026u64, today_dec) == 3u64
+    assert resolve_day(.None, 2026u64, today_dec) == 22u64
+    assert resolve_day(.None, 2025u64, today_dec) == 25u64
+    assert resolve_day(.None, 2030u64, today_dec) == 25u64
+    let today_jan: Today = Today { year: 2027i64, month: 1u64, day: 5u64 }
+    assert resolve_day(.None, 2026u64, today_jan) == 25u64
+    let today_dec1: Today = Today { year: 2026i64, month: 12u64, day: 1u64 }
+    assert resolve_day(.None, 2026u64, today_dec1) == 1u64
+}
+
+test "is_locked follows the December unlock calendar" {
+    let today_dec: Today = Today { year: 2026i64, month: 12u64, day: 22u64 }
+    assert is_locked(2026u64, 23u64, today_dec)
+    assert !is_locked(2026u64, 22u64, today_dec)
+    assert !is_locked(2025u64, 25u64, today_dec)
+    assert is_locked(2030u64, 25u64, today_dec)
+    let today_nov: Today = Today { year: 2026i64, month: 11u64, day: 30u64 }
+    assert is_locked(2026u64, 1u64, today_nov)
+}
+
+test "resolve_width precedence" {
+    assert resolve_width(100u64, 120u64, .Some("90")) == 100u64
+    assert resolve_width(0u64, 120u64, .Some("90")) == 120u64
+    assert resolve_width(0u64, 0u64, .Some("90")) == 90u64
+    assert resolve_width(0u64, 0u64, .Some("wide")) == 80u64
+    assert resolve_width(0u64, 0u64, .None) == 80u64
 }
 
 test "default year follows the event calendar" {

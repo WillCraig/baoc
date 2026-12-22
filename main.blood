@@ -10,19 +10,51 @@ priv const VERSION_TRIPLE: str = "0.1.0"
 
 priv const VERSION: str = "baoc ${VERSION_TRIPLE}"
 
-priv const USAGE: str = "$VERSION — Advent of Code CLI in Blood\n\nusage: baoc [OPTIONS] [COMMAND]\n\ncommands:\n  calendar (c)              show the Advent calendar and stars for a year\n  download (d)              save the puzzle description and input to files\n  read (r)                  read the puzzle statement (aoc-cli's default command)\n  submit (s)                submit a puzzle answer: baoc submit <1|2> <answer>\n  private-leaderboard (p)   show a private leaderboard: baoc private-leaderboard <id>\n  help                      print this help\n\noptions:\n  -d, --day <DAY>            puzzle day (default: last unlocked day)\n  -y, --year <YEAR>          puzzle year (default: current or last event year)\n  -s, --session-file <PATH>  session cookie file (default: ~/.adventofcode.session,\n                             or $$ADVENT_OF_CODE_SESSION)\n  -w, --width <WIDTH>        wrap width (default: terminal width)\n  -o, --overwrite            overwrite files if they already exist\n  -I, --input-only           download puzzle input only\n  -P, --puzzle-only          download the puzzle description only\n  -i, --input-file <PATH>    where to save puzzle input (default: input)\n  -p, --puzzle-file <PATH>   where to save puzzle description (default: puzzle.md)\n  -m, --show-html-markup     show HTML markup including links\n  -q, --quiet                restrict log messages to errors only\n      --debug                enable debug logging\n  -h, --help                 this help\n  -V, --version              version\n\nWith no command, baoc prints this help for now; the aoc-cli default\n(read today's puzzle) arrives with the download/read slice.\n"
+priv const USAGE: str = "$VERSION — Advent of Code CLI in Blood\n\nusage: baoc [OPTIONS] [COMMAND]\n\ncommands:\n  calendar (c)              show the Advent calendar and stars for a year\n  download (d)              save the puzzle description and input to files\n  read (r)                  read the puzzle statement (the default command)\n  submit (s)                submit a puzzle answer: baoc submit <1|2> <answer>\n  private-leaderboard (p)   show a private leaderboard: baoc private-leaderboard <id>\n  help                      print this help\n\noptions:\n  -d, --day <DAY>            puzzle day (default: last unlocked day)\n  -y, --year <YEAR>          puzzle year (default: current or last event year)\n  -s, --session-file <PATH>  session cookie file (default: ~/.adventofcode.session,\n                             or $$ADVENT_OF_CODE_SESSION)\n  -w, --width <WIDTH>        wrap width (default: terminal width)\n  -o, --overwrite            overwrite files if they already exist\n  -I, --input-only           download puzzle input only\n  -P, --puzzle-only          download the puzzle description only\n  -i, --input-file <PATH>    where to save puzzle input (default: input)\n  -p, --puzzle-file <PATH>   where to save puzzle description (default: puzzle.md)\n  -m, --show-html-markup     show HTML markup including links\n  -q, --quiet                restrict log messages to errors only\n      --debug                enable debug logging\n  -h, --help                 this help\n  -V, --version              version\n\nAny non-ambiguous prefix of a command works (`baoc cal`, `baoc re`).\nWith no command, baoc reads today's puzzle (the aoc-cli default).\n"
 
-fn not_implemented(command: str, phase: str) -> u8 needs { std.sys.Stdio } {
-    std.sys.Stdio.eprintln("baoc: `$command` is not implemented yet ($phase); try `baoc calendar`")
-    1u8
+fn coord(opts: Options) -> (u64, u64) needs { std.sys.Clock } {
+    let t: Today = today()
+    let year: u64 = resolve_year(opts.year, t)
+    let day: u64 = resolve_day(opts.day, year, t)
+    (year, day)
 }
 
-fn exec(opts: Options) -> u8 needs { http.Client, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } fails { http.ClientError, http.InvalidHeader, FetchFault, std.sys.IoError } {
+fn locked(year: u64, day: u64) -> bool needs { std.sys.Stdio, std.sys.Clock } {
+    if is_locked(year, day, today()) {
+        std.sys.Stdio.eprintln("baoc: puzzle $day of $year is still locked")
+        true
+    } else {
+        false
+    }
+}
+
+fn resolved_width(opts: Options) -> u64 needs { std.sys.Env, std.sys.Tty } {
+    resolve_width(opts.width, terminal_cols(), std.sys.Env.var("COLUMNS"))
+}
+
+fn do_read(opts: Options) -> u8 needs { http.Client, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, std.sys.Tty } fails { http.ClientError, http.InvalidHeader, FetchFault, std.sys.IoError, std.Malformed } {
+    let (year, day) = coord(opts)
+    if locked(year, day) {
+        return 1u8
+    }
+    let session: Option<str> = load_session(opts.session_file)
+    let width: u64 = resolved_width(opts)
+    run_read(opts, year, day, session, width)?
+}
+
+fn do_download(opts: Options) -> u8 needs { http.Client, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, std.sys.Tty } fails { http.ClientError, http.InvalidHeader, FetchFault, std.sys.IoError } {
+    let (year, day) = coord(opts)
+    if locked(year, day) {
+        return 1u8
+    }
+    let session: Option<str> = load_session(opts.session_file)
+    let width: u64 = resolved_width(opts)
+    run_download(opts, year, day, session, width)?
+}
+
+fn exec(opts: Options) -> u8 needs { http.Client, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, std.sys.Tty } fails { http.ClientError, http.InvalidHeader, FetchFault, std.sys.IoError, std.Malformed, std.json.Bad } {
     match opts.command {
-        Option.None => {
-            std.sys.Stdio.eprintln(USAGE)
-            2u8
-        },
+        Option.None => do_read(opts)?,
         Option.Some(Command.Help) => {
             std.sys.Stdio.write_out(USAGE)?
             0u8
@@ -32,7 +64,8 @@ fn exec(opts: Options) -> u8 needs { http.Client, std.sys.Fs, std.sys.Env, std.s
             0u8
         },
         Option.Some(Command.Calendar) => {
-            let year: u64 = resolve_year(opts.year)
+            let t: Today = today()
+            let year: u64 = resolve_year(opts.year, t)
             let session: Option<str> = load_session(opts.session_file)
             let logged_in: bool = session is .Some(_)
             let fetched: Vec<DayStars> = fetch_calendar(year, session)?
@@ -49,14 +82,24 @@ fn exec(opts: Options) -> u8 needs { http.Client, std.sys.Fs, std.sys.Env, std.s
                 0u8
             }
         },
-        Option.Some(Command.Download) => not_implemented("download", "Phase 3: session auth + fetch-once caching"),
-        Option.Some(Command.Read) => not_implemented("read", "Phase 3: session auth + fetch-once caching"),
-        Option.Some(Command.Submit { part: _, answer: _ }) => not_implemented("submit", "Phase 4"),
-        Option.Some(Command.PrivateLeaderboard { id: _ }) => not_implemented("private-leaderboard", "after Phase 4"),
+        Option.Some(Command.Download) => do_download(opts)?,
+        Option.Some(Command.Read) => do_read(opts)?,
+        Option.Some(Command.Submit { part, answer }) => {
+            let (year, day) = coord(opts)
+            if locked(year, day) {
+                return 1u8
+            }
+            let session: Option<str> = load_session(opts.session_file)
+            run_submit(opts, year, day, part, answer, session)?
+        },
+        Option.Some(Command.PrivateLeaderboard { id }) => {
+            let session: Option<str> = load_session(opts.session_file)
+            run_leaderboard(opts, id, session)?
+        },
     }
 }
 
-fn run(args: Vec<str>) -> u8 needs { http.Client, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } {
+fn run(args: Vec<str>) -> u8 needs { http.Client, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, std.sys.Tty } {
     try {
         let opts: Options = parse_args(args)?
         exec(opts)?
@@ -71,6 +114,10 @@ fn run(args: Vec<str>) -> u8 needs { http.Client, std.sys.Fs, std.sys.Env, std.s
         },
         FetchFault.Status { code } => {
             std.sys.Stdio.eprintln("baoc: adventofcode.com returned HTTP $code")
+            1u8
+        },
+        FetchFault.Unexpected => {
+            std.sys.Stdio.eprintln("baoc: unexpected response from adventofcode.com")
             1u8
         },
         http.ClientError.Response { status, .. } => {
@@ -99,6 +146,14 @@ fn run(args: Vec<str>) -> u8 needs { http.Client, std.sys.Fs, std.sys.Env, std.s
         },
         std.sys.IoError { kind, path } => {
             std.sys.Stdio.eprintln("baoc: $path: ${std.sys.IoKind.message(kind)}")
+            1u8
+        },
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("baoc: received or stored data is not valid UTF-8")
+            1u8
+        },
+        std.json.Bad { .. } => {
+            std.sys.Stdio.eprintln("baoc: could not parse the adventofcode.com response")
             1u8
         },
     }

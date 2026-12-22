@@ -17,6 +17,18 @@ test "calendar command and aliases" {
     assert (must_parse(["c"])?).command is .Some(Command.Calendar)
 }
 
+test "command prefixes abbreviate like aoc-cli" {
+    assert (must_parse(["ca"])?).command is .Some(Command.Calendar)
+    assert (must_parse(["cal"])?).command is .Some(Command.Calendar)
+    assert (must_parse(["r"])?).command is .Some(Command.Read)
+    assert (must_parse(["re"])?).command is .Some(Command.Read)
+    assert (must_parse(["rea"])?).command is .Some(Command.Read)
+    assert (must_parse(["dow"])?).command is .Some(Command.Download)
+    assert (must_parse(["su", "1", "x"])?).command is .Some(Command.Submit { part: 1u64, answer: "x" })
+    assert (must_parse(["pri", "9"])?).command is .Some(Command.PrivateLeaderboard { id: "9" })
+    assert (must_parse(["h"])?).command is .Some(Command.Help)
+}
+
 test "options may follow the subcommand" {
     let opts: Options = must_parse(["calendar", "--year", "2024"])?
     assert opts.year == .Some(2024u64)

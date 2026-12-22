@@ -77,6 +77,20 @@ fn eq_at(tok: str) -> Option<u64> {
     }
 }
 
+/// Canonical command name for a typed command word, or `None`. Like
+/// `aoc-cli`, any non-ambiguous prefix works (`r`, `re`, `rea`, `read`);
+/// every command here starts with a different letter, so any prefix of
+/// length ≥ 1 is unambiguous. Full names and the single-letter aliases
+/// (`c`, `d`, `s`, `p`) are just prefixes of themselves.
+fn command_name_for(tok: str) -> Option<str> {
+    if tok.is_empty() { return Option.None }
+    let names: [str] = ["calendar", "download", "read", "submit", "private-leaderboard", "help"]
+    for name in names {
+        if name.starts_with(tok) { return Option.Some(name.clone()) }
+    }
+    Option.None
+}
+
 fn is_option_token(tok: str) -> bool {
     tok.len() > 1u64 && tok.starts_with("-")
 }
@@ -135,21 +149,10 @@ pub fn parse_args(args: [str]) -> Options fails { CliFault } {
         let tok = args[i]
         if after_dashdash || !is_option_token(tok) {
             if command_name.is_empty() {
-                let name: str = match tok {
-                    "calendar" => "calendar",
-                    "c" => "calendar",
-                    "download" => "download",
-                    "d" => "download",
-                    "read" => "read",
-                    "r" => "read",
-                    "submit" => "submit",
-                    "s" => "submit",
-                    "private-leaderboard" => "private-leaderboard",
-                    "p" => "private-leaderboard",
-                    "help" => "help",
-                    _ => fail CliFault.Message { text: "unknown command $tok; try `baoc --help`" },
+                match command_name_for(tok) {
+                    Option.Some(name) => command_name = name,
+                    Option.None => fail CliFault.Message { text: "unknown command $tok; try `baoc --help`" },
                 }
-                command_name = name
             } else {
                 positionals.push(tok.clone())
             }
