@@ -64,16 +64,16 @@ fn first_token(candidate: Option<str>) -> Option<str> {
 /// without touching the real environment or home directory.
 pub fn pick_session(explicit: Option<str>, env_token: Option<str>, home_text: Option<str>, config_text: Option<str>) -> Option<str> {
     match first_token(explicit) {
-        Option.Some(t) => return Option.Some(t),
-        Option.None => (),
+        .Some(t) => return .Some(t),
+        .None => (),
     }
     match first_token(env_token) {
-        Option.Some(t) => return Option.Some(t),
-        Option.None => (),
+        .Some(t) => return .Some(t),
+        .None => (),
     }
     match first_token(home_text) {
-        Option.Some(t) => return Option.Some(t),
-        Option.None => (),
+        .Some(t) => return .Some(t),
+        .None => (),
     }
     first_token(config_text)
 }
@@ -121,10 +121,10 @@ pub fn load_session(session_file: Option<str>) -> Option<str> needs { std.sys.En
 }
 
 fn with_headers(move req: http.ClientRequest, session: Option<str>) -> http.ClientRequest fails { http.InvalidHeader } {
-    let req: http.ClientRequest = req.with_header("User-Agent", USER_AGENT)?
+    let with_ua: http.ClientRequest = req.with_header("User-Agent", USER_AGENT)?
     match session {
-        Option.Some(token) => req.with_header("Cookie", "session=$token")?,
-        Option.None => req,
+        .Some(token) => with_ua.with_header("Cookie", "session=$token")?,
+        .None => with_ua,
     }
 }
 
@@ -169,29 +169,15 @@ pub fn fetch_leaderboard_json(id: str, session: Option<str>) -> str needs { http
     text_response(execute_get(leaderboard_url(id), session)?)?
 }
 
-/// Percent-encodes `text` for a form field: unreserved bytes pass through,
-/// space becomes `+`, everything else becomes `%XX` (uppercase hex).
+/// Percent-encodes `text` for a form field, delegating to
+/// `std.enc.push_percent` with the `Form` set
+/// (`application/x-www-form-urlencoded`): letters, digits and `*` `-`
+/// `.` `_` pass through, space becomes `+`, everything else becomes
+/// `%XX` (uppercase hex). Note `~` is encoded (`%7E`) under the form
+/// rules, unlike the RFC 3986 unreserved set this used by hand.
 pub fn percent_encode(text: str) -> str {
-    // Every emitted piece is ASCII by construction (kept bytes are
-    // unreserved ASCII; escapes are `%` plus hex), so plain string
-    // pushes suffice — no fallible decode. Slicing `text` at a kept
-    // byte is boundary-safe: the byte is a whole ASCII character.
-    let hex: str = "0123456789ABCDEF"
     let out: str = ""
-    let b: [u8] = text
-    for i in 0..b.len() {
-        let c: u8 = b[i]
-        let keep: bool = (c >= 65u8 && c <= 90u8) || (c >= 97u8 && c <= 122u8) || (c >= 48u8 && c <= 57u8) || c == 45u8 || c == 95u8 || c == 46u8 || c == 126u8
-        if keep {
-            out.push(text[i..i + 1u64])
-        } else if c == 32u8 {
-            out.push("+")
-        } else {
-            out.push("%")
-            out.push(hex[(c >> 4u8).to_u64()..(c >> 4u8).to_u64() + 1u64])
-            out.push(hex[(c & 15u8).to_u64()..(c & 15u8).to_u64() + 1u64])
-        }
-    }
+    std.enc.push_percent(mut out, text, .Form)
     out
 }
 

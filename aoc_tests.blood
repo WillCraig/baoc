@@ -32,7 +32,8 @@ test "puzzle urls shape" {
 }
 
 test "percent encoding matches form rules" {
-    assert percent_encode("abcXYZ019-_.~") == "abcXYZ019-_.~"
+    assert percent_encode("abcXYZ019-*._") == "abcXYZ019-*._"
+    assert percent_encode("~") == "%7E"
     assert percent_encode("a b") == "a+b"
     assert percent_encode("1,2") == "1%2C2"
     assert percent_encode("x/y?z") == "x%2Fy%3Fz"
