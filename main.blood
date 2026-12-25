@@ -128,19 +128,7 @@ fn run(args: Vec<str>) -> u8 needs { http.Client, std.sys.Fs, std.sys.Env, std.s
             std.sys.Stdio.eprintln("baoc: request to adventofcode.com failed (network, DNS, or TLS)")
             1u8
         },
-        http.InvalidHeader.EmptyName => {
-            std.sys.Stdio.eprintln("baoc: invalid request header (is the session token clean?)")
-            1u8
-        },
-        http.InvalidHeader.BadNameByte { .. } => {
-            std.sys.Stdio.eprintln("baoc: invalid request header (is the session token clean?)")
-            1u8
-        },
-        http.InvalidHeader.BadValueByte { .. } => {
-            std.sys.Stdio.eprintln("baoc: invalid request header (is the session token clean?)")
-            1u8
-        },
-        http.InvalidHeader.EmptyBearerToken => {
+        http.InvalidHeader.EmptyName | http.InvalidHeader.BadNameByte { .. } | http.InvalidHeader.BadValueByte { .. } | http.InvalidHeader.EmptyBearerToken => {
             std.sys.Stdio.eprintln("baoc: invalid request header (is the session token clean?)")
             1u8
         },

@@ -66,15 +66,9 @@ fn check_year(year: u64) -> u64 fails { CliFault } {
     year
 }
 
-/// Byte index of the first `=` in `tok`, if any. Byte scan on purpose: flag
-/// spellings are ASCII, and this stays clear of UTF-8 boundary traps.
-fn eq_at(tok: str) -> Option<u64> {
-    let b: [u8] = tok
-    loop (i: u64 = 0u64) {
-        if i >= b.len() { break Option.None }
-        if b[i] == '=' { break Option.Some(i) }
-        continue(i + 1u64)
-    }
+/// Byte index of the first `=` in `tok`, if any.
+priv fn eq_at(tok: str) -> Option<u64> {
+    try { Option.Some(tok.find("=")?) } catch { NotFound { .. } => Option.None }
 }
 
 /// Canonical command name for a typed command word, or `None`. Like

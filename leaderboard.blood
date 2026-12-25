@@ -90,54 +90,44 @@ fn parse_day_key(key: str) -> u64 {
 /// (In a terminal the two `*` kinds are gold vs silver; as plain text both
 /// render `*`, matching aoc-cli’s piped output.)
 pub fn render_leaderboard(lb: Leaderboard) -> str {
+    // Clone each member out of the map once; both passes below read
+    // from this list instead of re-looking-up (and re-cloning) by key.
+    let members: Vec<Member> = []
+    for key in lb.members.keys_view() {
+        match lb.members.get_cloned(key) {
+            .Some(member) => members.push(member),
+            .None => (),
+        }
+    }
     let ndays: u64 = 0u64
+    for member in members {
+        for key in member.completion_day_level.keys_view() {
+            let d: u64 = parse_day_key(key)
+            if d > ndays {
+                ndays = d
+            }
+        }
+    }
+    if ndays == 0 {
+        ndays = 25
+    }
     let rows: Vec<Row> = []
-    let keys: [str] = lb.members.keys_view()
-    for i in 0..keys.len() {
-        match lb.members.get_cloned(keys[i]) {
-            Option.Some(member) => {
-                let day_keys: [str] = member.completion_day_level.keys_view()
-                for j in 0..day_keys.len() {
-                    let d: u64 = parse_day_key(day_keys[j])
-                    if d > ndays {
-                        ndays = d
-                    }
-                }
-            },
-            Option.None => (),
+    for member in members {
+        let day_stars: Vec<u64> = []
+        for d in 1..ndays + 1 {
+            let stars: u64 = match member.completion_day_level.get_cloned("$d") {
+                .Some(level) => level.star_index,
+                .None => 0,
+            }
+            day_stars.push(stars)
         }
-    }
-    if ndays == 0u64 {
-        ndays = 25u64
-    }
-    for i in 0..keys.len() {
-        match lb.members.get_cloned(keys[i]) {
-            Option.Some(member) => {
-                let day_stars: Vec<u64> = []
-                for d in 1..ndays + 1u64 {
-                    let key: str = "$d"
-                    let stars: u64 = match member.completion_day_level.get_cloned(key) {
-                        Option.Some(level) => level.star_index,
-                        Option.None => 0u64,
-                    }
-                    day_stars.push(stars)
-                }
-                let name: str = match member.name {
-                    Option.Some(n) => n.clone(),
-                    Option.None => "(anonymous)",
-                }
-                rows.push(Row { name, score: member.local_score, day_stars })
-            },
-            Option.None => (),
+        let name: str = match member.name {
+            .Some(n) => n.clone(),
+            .None => "(anonymous)",
         }
+        rows.push(Row { name, score: member.local_score, day_stars })
     }
-    rows.sort_by(|a: Row, b: Row| -> std.Ordering {
-        if a.score != b.score {
-            b.score.cmp(a.score)
-        } else {
-            a.name.cmp(b.name)
-        }
-    })
+    rows.sort_by { (a: Row, b: Row) -> std.Ordering => if a.score != b.score { b.score.cmp(a.score) } else { a.name.cmp(b.name) } }
     let rank_w: u64 = if digits(rows.len()) < 2u64 { 2u64 } else { digits(rows.len()) }
     let max_score: u64 = if rows.is_empty() { 0u64 } else { rows[0u64].score }
     let score_w: u64 = digits(max_score)

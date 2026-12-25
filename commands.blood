@@ -58,7 +58,6 @@ fn save_file(opts: Options, path: str, text: str, what: str) -> bool needs { std
 pub fn run_download(opts: Options, year: u64, day: u64, session: Option<str>, width: u64) -> u8 needs { http.Client, std.sys.Fs, std.sys.Stdio } fails { http.ClientError, http.InvalidHeader, FetchFault, std.sys.IoError } {
     let want_puzzle: bool = !opts.input_only
     let want_input: bool = !opts.puzzle_only
-    let rc: u8 = 0u8
     if want_puzzle {
         if path_exists(opts.puzzle_file)? && !opts.overwrite {
             info(opts, "baoc: ${opts.puzzle_file} already exists, skipping (use --overwrite to replace)")
@@ -81,7 +80,7 @@ pub fn run_download(opts: Options, year: u64, day: u64, session: Option<str>, wi
             }
         }
     }
-    rc
+    0u8
 }
 
 /// `baoc read` (also the default command): print the puzzle description.
