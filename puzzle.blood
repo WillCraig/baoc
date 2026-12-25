@@ -6,42 +6,22 @@
 /// site. With markup shown (`-m`), article HTML passes through raw.
 namespace baoc
 
-fn find_sub(hay: [u8], needle: [u8], start: u64) -> Option<u64> {
-    loop (i: u64 = start) {
-        if i + needle.len() > hay.len() { break Option.None }
-        let matched: bool = loop (k: u64 = 0u64) {
-            if k >= needle.len() { break true }
-            if hay[i + k] != needle[k] { break false }
-            continue(k + 1u64)
-        }
-        if matched { break Option.Some(i) }
-        continue(i + 1u64)
-    }
-}
-
-fn lower_byte(c: u8) -> u8 {
-    if c >= 65u8 && c <= 90u8 { c + 32u8 } else { c }
+/// First offset of `needle` in `hay` at or after `start`, via
+/// `std.bytes.find` (which returns `hay.len()` when absent).
+priv fn find_sub(hay: [u8], needle: [u8], start: u64) -> Option<u64> {
+    if start > hay.len() { return Option.None }
+    if needle.is_empty() { return Option.Some(start) }
+    let at: u64 = std.bytes.find(hay, start, hay.len(), needle)
+    if at < hay.len() { Option.Some(at) } else { Option.None }
 }
 
 /// The `<main>` element’s inner HTML, or the whole input when absent.
-fn extract_main(html: str) -> str {
+priv fn extract_main(html: str) -> str {
     let b: [u8] = html
-    let open_n: [u8] = "<main"
-    let close_n: [u8] = "</main>"
-    match find_sub(b, open_n, 0u64) {
-        Option.Some(at) => {
-            match find_sub(b, ">", at) {
-                Option.Some(gt) => {
-                    match find_sub(b, close_n, gt) {
-                        Option.Some(end) => html[gt + 1u64..end].clone(),
-                        Option.None => html.clone(),
-                    }
-                },
-                Option.None => html.clone(),
-            }
-        },
-        Option.None => html.clone(),
-    }
+    let .Some(at) = find_sub(b, "<main", 0) else { return html.clone() }
+    let .Some(gt) = find_sub(b, ">", at) else { return html.clone() }
+    let .Some(end) = find_sub(b, "</main>", gt) else { return html.clone() }
+    html[gt + 1..end].clone()
 }
 
 /// Inner HTML of every `<article>` in `html`, in page order.
@@ -223,24 +203,23 @@ fn attr_value(tag: str, attr: str) -> Option<str> {
     }
 }
 
-fn tag_name(tag: str) -> (str, bool) {
+/// Lowercased tag name and whether it is a closing tag. Bytes are
+/// ASCII alphanumerics by construction, so the buffered `to_str`
+/// cannot fail; the catch is only for the type.
+priv fn tag_name(tag: str) -> (str, bool) {
     let b: [u8] = tag
-    let closing: bool = b.len() > 0u64 && b[0u64] == '/'
-    let start: u64 = if closing { 1u64 } else { 0u64 }
-    let name: str = ""
+    let closing: bool = !b.is_empty() && b[0] == '/'
+    let start: u64 = if closing { 1 } else { 0 }
+    let buf: std.bytes.Bytes = std.bytes.Bytes.new()
     loop (i: u64 = start) {
         if i >= b.len() { break }
-        let c: u8 = lower_byte(b[i])
-        let is_name: bool = (c >= 97u8 && c <= 122u8) || (c >= 48u8 && c <= 57u8)
+        let c: u8 = std.text.ascii_lower(b[i])
+        let is_name: bool = (c >= 97 && c <= 122) || (c >= 48 && c <= 57)
         if !is_name { break }
-        if b[i] >= 65u8 && b[i] <= 90u8 {
-            let lowered: u8 = b[i] + 32u8
-            name.push("abcdefghijklmnopqrstuvwxyz0123456789"[(lowered - 97u8).to_u64()..(lowered - 97u8).to_u64() + 1u64])
-        } else {
-            name.push(tag[i..i + 1u64])
-        }
-        continue(i + 1u64)
+        buf.push_byte(c)
+        continue(i + 1)
     }
+    let name: str = try { buf.to_str()? } catch { std.Malformed { .. } => "" }
     (name, closing)
 }
 

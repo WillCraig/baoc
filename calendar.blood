@@ -16,26 +16,17 @@ pub struct DayStars {
     pub stars: u64,
 }
 
-fn bytes_match_at(hay: [u8], needle: [u8], at: u64) -> bool {
-    for k in 0..needle.len() {
-        if hay[at + k] != needle[k] { return false }
-    }
-    true
+/// First offset of `needle` in `hay` at or after `start`, via
+/// `std.bytes.find` (which returns `hay.len()` when absent).
+priv fn find_bytes(hay: [u8], needle: [u8], start: u64) -> Option<u64> {
+    if start > hay.len() { return Option.None }
+    if needle.is_empty() { return Option.Some(start) }
+    let at: u64 = std.bytes.find(hay, start, hay.len(), needle)
+    if at < hay.len() { Option.Some(at) } else { Option.None }
 }
 
-fn find_bytes(hay: [u8], needle: [u8], start: u64) -> Option<u64> {
-    loop (i: u64 = start) {
-        if i + needle.len() > hay.len() { break Option.None }
-        if bytes_match_at(hay, needle, i) { break Option.Some(i) }
-        continue(i + 1u64)
-    }
-}
-
-fn segment_has(segment: [u8], needle: [u8]) -> bool {
-    match find_bytes(segment, needle, 0u64) {
-        Option.Some(_) => true,
-        Option.None => false,
-    }
+priv fn segment_has(segment: [u8], needle: [u8]) -> bool {
+    find_bytes(segment, needle, 0) is .Some(_)
 }
 
 /// Parses every `Day N` anchor in the calendar page HTML, in page order.
@@ -80,11 +71,7 @@ pub fn parse_calendar(html: str) -> Vec<DayStars> {
 /// adventofcode.com/2024 and /2026, Dec 2026). With a session the parsed
 /// marks are the reader's own and are kept.
 pub fn without_stars(days: Vec<DayStars>) -> Vec<DayStars> {
-    let out: Vec<DayStars> = []
-    for i in 0..days.len() {
-        out.push(DayStars { day: days[i].day, stars: 0u64 })
-    }
-    out
+    [DayStars { day: d.day, stars: 0 } for d in days]
 }
 
 /// Total stars across every parsed day.
@@ -117,21 +104,9 @@ fn day_label(day: u64) -> str {
     if day < 10u64 { "0$day" } else { "$day" }
 }
 
-fn sorted_by_day(days: Vec<DayStars>) -> Vec<DayStars> {
-    let out: Vec<DayStars> = []
-    for i in 0..days.len() {
-        out.push(days[i])
-    }
-    for i in 1..out.len() {
-        let key: DayStars = out[i]
-        let at: u64 = loop (k: u64 = i) {
-            if k == 0u64 { break k }
-            if out[k - 1u64].day <= key.day { break k }
-            out[k] = out[k - 1u64]
-            continue(k - 1u64)
-        }
-        out[at] = key
-    }
+priv fn sorted_by_day(days: Vec<DayStars>) -> Vec<DayStars> {
+    let out: Vec<DayStars> = [d for d in days]
+    out.sort_by { (a: DayStars, b: DayStars) -> std.Ordering => a.day.cmp(b.day) }
     out
 }
 
