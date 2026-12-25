@@ -158,3 +158,10 @@ Met on 2026-12-22 against Blood 0.0.19 (`anomalyco/blood`, blood-lang.org):
    (`http.Client.Stub`, `std.sys.MemFs`), exit codes via `main() -> u8`.
 
 Implementation started the same day (Phase 1 + `calendar`, Phase 2).
+
+Upgraded to Blood 0.0.22 on 2026-12-25: `package.lock` re-pinned with
+`blood pkg update` (`http`/`schedule`/`tls`/`tls.io` at
+`refs/tags/v0.0.22`), 52 tests green, `blood check` clean, own-file
+`blood lint` clean, native build and a live unauthenticated
+`baoc calendar --year 2024` smoke re-verified. The 0.0.19 notes above
+are the original unblock record and are kept as history.
