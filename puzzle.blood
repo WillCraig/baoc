@@ -203,23 +203,24 @@ fn attr_value(tag: str, attr: str) -> Option<str> {
     }
 }
 
-/// Lowercased tag name and whether it is a closing tag. Bytes are
-/// ASCII alphanumerics by construction, so the buffered `to_str`
-/// cannot fail; the catch is only for the type.
+/// Lowercased tag name and whether it is a closing tag.
 priv fn tag_name(tag: str) -> (str, bool) {
     let b: [u8] = tag
     let closing: bool = !b.is_empty() && b[0] == '/'
     let start: u64 = if closing { 1 } else { 0 }
-    let buf: std.bytes.Bytes = std.bytes.Bytes.new()
+    let name: str = ""
     loop (i: u64 = start) {
         if i >= b.len() { break }
         let c: u8 = std.text.ascii_lower(b[i])
         let is_name: bool = (c >= 97 && c <= 122) || (c >= 48 && c <= 57)
         if !is_name { break }
-        buf.push_byte(c)
+        if b[i] >= 65 && b[i] <= 90 {
+            name.push("abcdefghijklmnopqrstuvwxyz"[(b[i] - 65).to_u64()..(b[i] - 65).to_u64() + 1])
+        } else {
+            name.push(tag[i..i + 1])
+        }
         continue(i + 1)
     }
-    let name: str = try { buf.to_str()? } catch { std.Malformed { .. } => "" }
     (name, closing)
 }
 
