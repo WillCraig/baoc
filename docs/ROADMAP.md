@@ -16,7 +16,7 @@ caching, and unblock criteria.
 ## Phase 1 — Hello-world + project/build setup ✅
 
 - `package.blood` (`baoc`, entry `baoc.main`) + `package.lock` pinning
-  `http` at Blood v0.0.19; root-level sources like `bfd`/`bgrep`.
+  `http` at Blood v0.0.22; root-level sources like `bfd`/`bgrep`.
 - Build/run path: `blood test`, `blood check`, `blood lint`,
   `blood build -o baoc` (needs Clang 16+; verified with system
   Clang 23.1.5 + LLD).
@@ -49,7 +49,7 @@ caching, and unblock criteria.
 ## Phase 5 — Packaging / release ✅ (LICENSE pending separate decision)
 
 - Naming: `baoc` (Blood tools pattern: `bgrep`, `bfd`, `bdu`, `bjq`, `bawk`).
-- Build/release: `blood build -o baoc` against pinned Blood 0.0.19
+- Build/release: `blood build -o baoc` against pinned Blood 0.0.22
   (`package.blood`/`package.lock`); README build + usage verified
   against the built binary (52 tests, lint exit 0, live smokes).
 - Add a LICENSE only when decided separately.

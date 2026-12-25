@@ -10,12 +10,12 @@
 
 <p align="center">
   <a href="https://github.com/WillCraig/baoc/releases/latest"><img src="https://img.shields.io/github/v/release/WillCraig/baoc?label=release" alt="latest release"></a>
-  <a href="https://blood-lang.org"><img src="https://img.shields.io/badge/Blood-0.0.19-E03131" alt="built with Blood 0.0.19"></a>
+  <a href="https://blood-lang.org"><img src="https://img.shields.io/badge/Blood-0.0.22-E03131" alt="built with Blood 0.0.22"></a>
   <a href="https://github.com/WillCraig/baoc/issues"><img src="https://img.shields.io/github/issues/WillCraig/baoc" alt="open issues"></a>
 </p>
 
 <p align="center">
-  <strong>Status: in development</strong> — Blood 0.0.19 released; Phase 1 skeleton + <code>baoc calendar</code> implemented and tested · <a href="https://github.com/WillCraig/baoc/issues/1">issue #1</a>
+  <strong>Status: in development</strong> — Blood 0.0.22 released; Phase 1 skeleton + <code>baoc calendar</code> implemented and tested · <a href="https://github.com/WillCraig/baoc/issues/1">issue #1</a>
 </p>
 
 <hr>
@@ -35,7 +35,7 @@ Follows the Blood tools naming pattern (`bgrep`, `bfd`, `bdu`, `bjq`, `bawk`)
 
 Blood has been released ([blood-lang.org](https://blood-lang.org),
 [`anomalyco/blood`](https://github.com/anomalyco/blood)). The unblock
-criteria in [`SPEC.md`](SPEC.md#unblock-criteria) are met: Blood 0.0.19
+criteria in [`SPEC.md`](SPEC.md#unblock-criteria) are met: Blood 0.0.22
 installs cleanly, the `bgrep`/`bfd`-style first-party apps confirm the
 toolchain shape, and
 `pkg/http` covers the HTTPS client `baoc` needs (TLS is pre-alpha/unaudited
@@ -62,7 +62,7 @@ All commands are implemented (Phases 1–5 of
 
 ## Building
 
-Requires the Blood toolchain (0.0.19 verified) and Clang 16+ on `PATH`
+Requires the Blood toolchain (0.0.22 verified) and Clang 16+ on `PATH`
 (or `BLOOD_CC=/path/to/clang`) for native builds:
 
 ```sh
