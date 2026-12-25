@@ -37,12 +37,16 @@ fn path_exists(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError }
     std.sys.Fs.exists(path)?
 }
 
+fn note_exists(opts: Options, path: str) needs { std.sys.Stdio } {
+    info(opts, "baoc: $path already exists, skipping (use --overwrite to replace)")
+}
+
 /// Saves `text` to `path` (making parent directories), reporting like
 /// `aoc download` does. Callers check existence first to stay fetch-once;
 /// this re-check keeps a race from clobbering without `--overwrite`.
 fn save_file(opts: Options, path: str, text: str, what: str) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     if path_exists(path)? && !opts.overwrite {
-        info(opts, "baoc: $path already exists, skipping (use --overwrite to replace)")
+        note_exists(opts, path)
         return false
     }
     ensure_parent(path)?
@@ -60,7 +64,7 @@ pub fn run_download(opts: Options, year: u64, day: u64, session: Option<str>, wi
     let want_input: bool = !opts.puzzle_only
     if want_puzzle {
         if path_exists(opts.puzzle_file)? && !opts.overwrite {
-            info(opts, "baoc: ${opts.puzzle_file} already exists, skipping (use --overwrite to replace)")
+            note_exists(opts, opts.puzzle_file)
         } else {
             let html: str = fetch_puzzle_html(year, day, session)?
             let text: str = wrap_text(html_to_markdown(html, opts.show_markup), width)
@@ -69,7 +73,7 @@ pub fn run_download(opts: Options, year: u64, day: u64, session: Option<str>, wi
     }
     if want_input {
         if path_exists(opts.input_file)? && !opts.overwrite {
-            info(opts, "baoc: ${opts.input_file} already exists, skipping (use --overwrite to replace)")
+            note_exists(opts, opts.input_file)
         } else {
             match session {
                 Option.None => return needs_session("downloading input"),

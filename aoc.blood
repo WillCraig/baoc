@@ -234,7 +234,7 @@ pub fn resolve_day(requested: Option<u64>, year: u64, t: Today) -> u64 {
         Option.Some(d) => d,
         Option.None => {
             if t.year == year.to_i64() && t.month == 12u64 {
-                if t.day < 1u64 { 1u64 } else if t.day > 25u64 { 25u64 } else { t.day }
+                std.num.clamp(t.day, 1u64, 25u64)
             } else {
                 25u64
             }

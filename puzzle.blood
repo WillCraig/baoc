@@ -196,10 +196,10 @@ fn attr_value(tag: str, attr: str) -> Option<str> {
     if qstart >= tb.len() { return Option.None }
     let quote: u8 = tb[qstart]
     if quote != '"' && quote != '\'' { return Option.None }
-    loop (j: u64 = qstart + 1u64) {
-        if j >= tb.len() { break Option.None }
-        if tb[j] == quote { break Option.Some(tag[qstart + 1u64..j].clone()) }
-        continue(j + 1u64)
+    let q: [u8] = [quote]
+    match find_sub(tb, q, qstart + 1) {
+        .Some(j) => Option.Some(tag[qstart + 1..j].clone()),
+        .None => Option.None,
     }
 }
 

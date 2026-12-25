@@ -73,12 +73,11 @@ fn exec(opts: Options) -> u8 needs { http.Client, std.sys.Fs, std.sys.Env, std.s
             if days.is_empty() {
                 std.sys.Stdio.eprintln("baoc: no calendar days found for $year — is that year right, and are you logged in?")
                 1u8
-            } else if logged_in {
-                std.sys.Stdio.write_out(render_calendar(year, days))?
-                0u8
             } else {
                 std.sys.Stdio.write_out(render_calendar(year, days))?
-                std.sys.Stdio.eprintln("baoc: no session loaded — stars hidden; log in via ~/.adventofcode.session or $$ADVENT_OF_CODE_SESSION to see yours")
+                if !logged_in {
+                    std.sys.Stdio.eprintln("baoc: no session loaded — stars hidden; log in via ~/.adventofcode.session or $$ADVENT_OF_CODE_SESSION to see yours")
+                }
                 0u8
             }
         },
